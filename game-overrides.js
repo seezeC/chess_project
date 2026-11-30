@@ -1239,6 +1239,12 @@ if(riftVolumeButton)riftVolumeButton.addEventListener('click',toggleVolumeSettin
 document.addEventListener('pointerdown',event=>{if(!$('volumeSettings')?.contains(event.target))closeVolumeSettings()});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVolumeSettings()});
 riftSyncVolumeControl();
+const riftRenderWithCurrentUpgradePrice=render;
+render=function(...args){
+  const result=riftRenderWithCurrentUpgradePrice(...args);
+  if(S.level<6){const button=$('levelBtn');if(button)button.innerHTML=`레벨업 <span class="cost">${levelPrice(S.level)}G</span>`}
+  return result;
+};
 freshOffers();
 render();
 
