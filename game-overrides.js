@@ -76,17 +76,27 @@ autoFuse = riftAutoFuse;
 function riftLegalPrepMoves(unitId) {
   const piece = S.board?.flat().find(candidate => candidate?.id === unitId);
   if (!piece || piece.color !== 'w') return [];
-  return legalMoves(S.board, 'w', unitId).filter(move =>
+  const moves = legalMoves(S.board, 'w', unitId).filter(move =>
     prepTerritoryAllows('w', move.ty) && !S.board[move.ty][move.tx] && !move.ep && !move.kingSwap &&
     !move.fortify && !move.abduct && !move.cannon && !riftPrepWouldDoublePawn(piece, move.tx)
   );
+  if (piece.kind === 'p') {
+    const twoY = piece.y + 2;
+    const alreadyAvailable = moves.some(move => move.tx === piece.x && move.ty === twoY);
+    if (!alreadyAvailable && inside(piece.x, piece.y + 1) && inside(piece.x, twoY) && prepTerritoryAllows('w', twoY) &&
+      !S.board[piece.y + 1][piece.x] && !S.board[twoY][piece.x] && !riftPrepWouldDoublePawn(piece, piece.x)) {
+      const doubleMove = { fx: piece.x, fy: piece.y, tx: piece.x, ty: twoY, double: true };
+      if (!inCheck(applyMove(S.board, doubleMove), 'w')) moves.push(doubleMove);
+    }
+  }
+  return moves;
 }
 legalPrepMovesFrom = riftLegalPrepMoves;
 function isFreeInitialPrepMove(piece, move) {
   return !!piece?.isCore && ['p','r','b','n'].includes(piece.kind) && isCoreHomeSquare(piece, move.fx, move.fy);
 }
 function riftPrepWouldDoublePawn(piece, targetFile) {
-  return piece?.kind === 'p' && S.white.some(other => other.alive && other.inField && other.id !== piece.id && other.kind === 'p' && other.x === targetFile);
+  return piece?.kind === 'p' && (S.board?.flat() || []).some(other => other && other.color === piece.color && other.id !== piece.id && other.kind === 'p' && other.x === targetFile);
 }
 const riftPrepHomeMovesBeforePawnRule = prepHomeMovesFor;
 prepHomeMovesFor = function (unitId) {
@@ -256,7 +266,7 @@ function riftLoadRoomBattle(message) {
   S.side = 'w';S.pendingExtra = null;S.abilityMode = null;S.halfmoveClock = 0;S.positionCounts = {};
   riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
   recordPosition();riftCaptureRoomBattleOpening();resetRoundClocks(message.clocks);render();playChessComSound('start');
-  toast(`${PHASES[S.round - 1] || '라운드'} 시작 · 백 선공`);
+  showRoundAnnouncement(S.round);
 }
 
 const riftPreviousReadyRoom = readyRoom;
@@ -666,7 +676,10 @@ document.addEventListener('pointermove',event=>{
 document.addEventListener('pointerup',event=>{
   const drag=activeDrag;if(!drag?.roomPrep||event.pointerId!==drag.pointerId)return;
   activeDrag=null;clearDragVisual(drag);
-  if(!drag.moved){event.stopImmediatePropagation();return}
+  if(!drag.moved){
+    if(!drag.fromBench){event.preventDefault();riftHandlePrivatePrepSquareClick(drag.from.x,drag.from.y);ignoreBoardClick=true;setTimeout(()=>{ignoreBoardClick=false},160)}
+    event.stopImmediatePropagation();return
+  }
   event.preventDefault();event.stopImmediatePropagation();
   ignoreBoardClick=true;setTimeout(()=>{ignoreBoardClick=false},160);
   const drop=document.elementFromPoint(event.clientX,event.clientY);
@@ -896,3 +909,70 @@ const riftRenderBeforeRoundProgress=render;
 render=function(...args){const result=riftRenderBeforeRoundProgress(...args);riftUpdateRoundProgress();return result};
 riftUpdateRoundProgress();
 
+
+// Black multiplayer prep uses a white-oriented private board internally, so
+// keep that normalized board upright and draw the player's pieces in black.
+const riftRenderBeforeBlackRoomPrepView=render;
+render=function(...args){
+  const result=riftRenderBeforeBlackRoomPrepView(...args);
+  if(S.gameMode==='multi'&&riftRoomMaintenance&&S.mode==='roomPrep'&&S.playerColor==='b'){
+    const board=$('board'),wrap=board.closest('.board-wrap');
+    board.classList.remove('black-view','black-player-view');wrap?.classList.remove('black-view');
+    for(const cell of board.children){
+      const square=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[square.y]?.[square.x],glyph=cell.querySelector('.piece');
+      if(!piece||!glyph)continue;
+      if(!putPieceArtwork(glyph,piece.kind,'b')){glyph.textContent=icon(piece.kind,'b');glyph.classList.remove('w','b');glyph.classList.add('b')}
+    }
+  }
+  return result;
+};
+
+// A single, consistent click path for field pieces in both maintenance modes.
+function riftHandlePrivatePrepSquareClick(x,y){
+  const roomPrep=S.gameMode==='multi'&&riftRoomMaintenance&&S.mode==='roomPrep';
+  const singlePrep=S.gameMode==='single'&&S.mode==='prep';
+  if(!roomPrep&&!singlePrep)return false;
+  if(roomPrep&&S.roomSelfReady){riftPlayRejectedActionBeep();return true}
+  const oldMode=S.mode,oldColor=S.playerColor,oldSide=S.side;
+  if(roomPrep){S.mode='prep';S.playerColor='w'}
+  S.side='w';
+  try{
+    const target=S.board?.[y]?.[x]||null;
+    const selected=typeof S.selected==='string'?S.white.find(piece=>piece.id===S.selected&&piece.alive):null;
+    if(selected?.inField){
+      if(selected.x===x&&selected.y===y){S.selected=null;S.legal=[]}
+      else{
+        const move=prepMovesFrom(selected.id).find(candidate=>candidate.tx===x&&candidate.ty===y);
+        if(move)executePrepMove(move);
+        else if(target?.color==='w'){S.selected=target.id;S.legal=prepMovesFrom(target.id)}
+        else toast('선택한 기물의 합법 이동 칸을 선택하세요.');
+      }
+    }else if(selected){
+      if(target?.color==='w'){S.selected=target.id;S.legal=prepMovesFrom(target.id)}
+      else if(!target&&deploySelected(x,y)){S.selected=null;S.legal=[]}
+      else toast('대기석 기물은 비어 있는 기본 칸에만 배치할 수 있습니다.');
+    }else if(target?.color==='w'){
+      S.selected=target.id;S.legal=prepMovesFrom(target.id);
+    }else{S.selected=null;S.legal=[]}
+  }finally{S.mode=oldMode;S.playerColor=oldColor;S.side=oldSide}
+  render();
+  return true;
+}
+const riftClickBeforePrivatePrepSelection=clickSquare;
+clickSquare=function(x,y){
+  if(riftHandlePrivatePrepSquareClick(x,y))return;
+  return riftClickBeforePrivatePrepSelection(x,y);
+};
+
+let riftRoundAnnouncementTimer=null;
+function showRoundAnnouncement(round){
+  const panel=$('roundAnnouncement'),text=$('roundAnnouncementText');if(!panel||!text)return;
+  const phase=({1:'오프닝',2:'미들',3:'라스트',4:'엔딩'})[round]||'게임';
+  text.textContent=phase+' 게임 시작';panel.hidden=false;panel.classList.remove('show');
+  void panel.offsetWidth;panel.classList.add('show');
+  if(riftRoundAnnouncementTimer)clearTimeout(riftRoundAnnouncementTimer);
+  riftRoundAnnouncementTimer=window.setTimeout(()=>{panel.hidden=true;panel.classList.remove('show')},1700);
+}
+
+const riftNewGameBeforeAnnouncement=newGame;
+newGame=function(...args){const result=riftNewGameBeforeAnnouncement(...args);if(S.gameMode==='single'&&S.mode==='battle'&&S.round===1)showRoundAnnouncement(1);return result};
