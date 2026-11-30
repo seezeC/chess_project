@@ -1009,7 +1009,7 @@ const riftRenderBoardBeforeStealthView = renderBoard;
 renderBoard = function (...args) {
   const result = riftRenderBoardBeforeStealthView(...args);
   if (!['battle','roomBattle'].includes(S.mode) || !['single','multi'].includes(S.gameMode)) return result;
-  const viewerColor = S.playerColor;
+  const viewerColor = S.gameMode === 'single' ? 'w' : S.playerColor;
   for (const cell of $('board').children) {
     const square = squareIndex(cell.getAttribute('aria-label'));
     const piece = S.board?.[square.y]?.[square.x];
