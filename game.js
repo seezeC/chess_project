@@ -830,10 +830,12 @@ legalPrepMovesFrom=function(unitId){
   );
 };
 prepMovesFrom=function(unitId){
-  const chessMoves=S.preMovesRemaining>0?legalPrepMovesFrom(unitId):[];
+  const piece=S.board?.flat().find(candidate=>candidate?.id===unitId);
+  const chessMoves=legalPrepMovesFrom(unitId).filter(move=>isFreeInitialPrepMove(piece,move)||S.preMovesRemaining>0);
   return [...chessMoves,...prepHomeMovesFor(unitId)];
 };
 prepRestrictedMovesFrom=function(unitId){return prepHomeMovesFor(unitId)};
+function isFreeInitialPrepMove(piece,move){return!!piece?.isCore&&isCoreHomeSquare(piece,move.fx,move.fy)}
 
 executePrepMove=function(requestedMove){
   if(S.mode!=='prep'||S.side!=='w'||!requestedMove)return false;
@@ -841,9 +843,9 @@ executePrepMove=function(requestedMove){
   if(!inside(fx,fy)||!inside(tx,ty)||(fx===tx&&fy===ty))return false;
   const piece=S.board[fy]?.[fx];
   if(!piece||piece.color!=='w'||S.board[ty][tx])return false;
-  const legalChessMove=S.preMovesRemaining>0
-    ?legalPrepMovesFrom(piece.id).find(move=>move.tx===tx&&move.ty===ty)
-    :null;
+  const legalChessMove=legalPrepMovesFrom(piece.id).find(move=>move.tx===tx&&move.ty===ty);
+  const freeInitialMove=!!legalChessMove&&isFreeInitialPrepMove(piece,legalChessMove);
+  if(legalChessMove&&!freeInitialMove&&S.preMovesRemaining<=0){toast('초기 칸에서 벗어난 합법 이동은 남은 선행 수가 필요합니다.');return false;}
   const promotionChoice=requestedMove.promoteTo||requestedMove.promotionKind;
   const chessMove=legalChessMove?{...legalChessMove,...(promotionChoice?{promoteTo:promotionChoice,promotionKind:promotionChoice}:{})}:null;
   const homeMove=prepHomeMovesFor(piece.id).find(move=>move.tx===tx&&move.ty===ty);
@@ -855,12 +857,12 @@ executePrepMove=function(requestedMove){
   const changed=[piece];
   if(chessMove?.castle){const rook=S.board[fy][chessMove.castle==='k'?7:0];if(rook)changed.push(rook)}
   const record=prepMoveSnapshot(changed);
-  record.usesLeadMove=!!chessMove;
+  record.usesLeadMove=!!chessMove&&!freeInitialMove;
   let description;
   if(chessMove){
     description=moveLabel(chessMove,S.board);
     S.board=applyMove(S.board,chessMove);
-    S.preMovesRemaining--;
+    if(!freeInitialMove)S.preMovesRemaining--;
   }else{
     S.board[fy][fx]=null;
     piece.x=tx;piece.y=ty;piece.home={x:tx,y:ty};
@@ -872,10 +874,10 @@ executePrepMove=function(requestedMove){
   syncPrepHomes();
   S.prepLastMover=chessMove?'w':S.prepLastMover;
   S.selected=null;S.legal=[];
-  S.log.push({round:S.round,turn:S.level-S.preMovesRemaining,move:description,color:'w',quality:chessMove?'정비 선행 수':'정비 배치',bad:false,score:staticEval(S.board),regret:null});
+  S.log.push({round:S.round,turn:S.level-S.preMovesRemaining,move:description,color:'w',quality:chessMove?(freeInitialMove?'초기 칸 무료 수':'정비 선행 수'):'정비 배치',bad:false,score:staticEval(S.board),regret:null});
   if(chessMove)playHiddenBotPrepMoves(record);
   S.statusText=chessMove
-    ?`합법 선행 수를 두었습니다 · ${S.preMovesRemaining}/${S.level} 남음 · 되돌릴 수 있습니다.`
+    ?`${freeInitialMove?'초기 칸 이동 · 무료':'정비 선행 수 사용'} · ${S.preMovesRemaining}/${S.level} 남음 · 되돌릴 수 있습니다.`
     :'빈 기본 시작 칸으로 배치를 조정했습니다. 기물 교환은 할 수 없습니다.';
   render();return true;
 };
@@ -891,13 +893,13 @@ clickSquare=function(x,y){
   }
   if(selected?.inField){
     if(selected.x===x&&selected.y===y){S.selected=null;S.legal=[];render();return}
-    const move=S.legal.find(candidate=>candidate.tx===x&&candidate.ty===y);
-    if(move){moveSelected(move);return;}
+    const move=prepMovesFrom(selected.id).find(candidate=>candidate.tx===x&&candidate.ty===y);
+    if(move){executePrepMove(move);return;}
     if(target?.color==='w'){
       S.selected=target.id;S.legal=prepMovesFrom(target.id);render();
       toast('기물끼리 자리를 맞바꿀 수 없습니다. 빈칸을 선택하세요.');return;
     }
-    toast('행마법에 맞는 칸 또는 빈 기본 시작 칸만 선택할 수 있습니다.');return;
+    toast(S.preMovesRemaining>0?'행마법에 맞는 칸 또는 빈 기본 시작 칸만 선택할 수 있습니다.':'초기 칸에서 출발하는 무료 이동만 남았습니다.');return;
   }
   if(target?.color==='w'){S.selected=target.id;S.legal=prepMovesFrom(target.id)}
   else{S.selected=null;S.legal=[]}
@@ -972,11 +974,42 @@ const renderBeforeStrictPrep=render;
 render=function(){
   renderBeforeStrictPrep();
   if(S.mode==='prep'&&S.gameMode==='single'){
-    $('boardSub').textContent='선행 수는 행마법에 맞는 수만 둘 수 있습니다. 기본 기물은 같은 종류의 빈 시작 칸으로만 조정할 수 있으며, 기물 교환은 할 수 없습니다.';
-    $('levelNote').textContent=`필드 ${fieldCap()} · 배치 ${deploymentRows()}행 · 합법 선행 수 ${S.preMovesRemaining}/${S.level}`;
-    if(!S.statusText||!S.statusText.startsWith('합법 선행 수')&&!S.statusText.includes('배치'))
-      $('statusLine').textContent=`합법 선행 수 ${S.preMovesRemaining}/${S.level} · 대기석으로 드래그해 기물을 내릴 수 있습니다.`;
+    $('boardSub').textContent='기본 시작 칸에서 출발하는 합법 이동은 무료입니다. 그 칸을 벗어난 뒤에는 선행 수를 사용합니다.';
+    $('levelNote').textContent=`필드 ${fieldCap()} · 배치 ${deploymentRows()}행 · 선행 수 ${S.preMovesRemaining}/${S.level}`;
+    if(!S.statusText||S.statusText.includes('같은 종류 기본 기물')||S.statusText.includes('시작 칸 교환에만'))
+      $('statusLine').textContent=`초기 칸의 합법 이동은 무료 · 추가 선행 수 ${S.preMovesRemaining}/${S.level}`;
   }
+};
+render();
+
+// Three inter-round maintenance phases receive a steadily increasing stipend.
+function maintenanceBaseGold(round){return({1:10,2:12,3:14}[round]||0)}
+function maintenanceResultBonus(outcome,round){if(outcome==='win')return round+2;if(outcome==='draw')return 2;return 0}
+settleBotRound=function(playerOutcome){
+  const round=S.round,base=maintenanceBaseGold(round),earned=S.botRoundEarned||0;
+  const resultBonus=maintenanceResultBonus(playerOutcome==='loss'?'win':playerOutcome==='draw'?'draw':'loss',round);
+  const streakBonus=Math.floor((S.botGoodStreak||0)/2),interest=Math.min(5,Math.floor((S.botGold||0)/10));
+  const total=base+earned+resultBonus+streakBonus+interest;
+  S.botGold+=total;S.botSettlement={base,earned,resultBonus,streakBonus,interest,total};S.botRoundEarned=0;S.botGoodStreak=0;
+};
+prepSummary=function(){
+  if(S.mode!=='prep')return'';
+  const d=S.settlement;
+  const summary=d?`${S.finish?.reason||'라운드 종료'} · 기본 ${d.base}G + 수 평가 ${d.playEarned||0}G + 결과 ${d.resultBonus||0}G + 연승 ${d.streakBonus||0}G + 이자 ${d.interest||0}G = +${d.total}G`:'정비 단계';
+  return`${summary} · 레벨 ${S.level} 배치 ${deploymentRows()}행`;
+};
+const endRoundBeforeMaintenanceEconomy=endRound;
+endRound=function(...args){
+  const wasBattle=S.mode==='battle',wasSingle=S.gameMode==='single',round=S.round,earned=S.roundEarned,streak=S.winStreak,gold=S.gold,outcome=args[0];
+  const result=endRoundBeforeMaintenanceEconomy(...args);
+  if(!wasBattle||!wasSingle||S.mode!=='prep')return result;
+  const base=maintenanceBaseGold(round),playEarned=Math.max(-Math.floor(base/2),earned);
+  const resultBonus=maintenanceResultBonus(outcome,round),streakBonus=Math.floor(streak/2),interest=Math.min(5,Math.floor(gold/10));
+  const total=base+playEarned+resultBonus+streakBonus+interest;
+  S.gold=gold+total;
+  S.settlement={base,earned:playEarned+resultBonus+streakBonus,playEarned,resultBonus,streakBonus,interest,total};
+  S.statusText=`정비 골드 +${total}G · 기본 ${base}G · 결과 ${resultBonus}G · 이자 ${interest}G`;
+  render();return result;
 };
 render();
 
