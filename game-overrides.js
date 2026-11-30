@@ -1168,3 +1168,77 @@ function endTutorial() {
   if (riftTutorialWasStartScreen) { document.body.classList.add('start-screen');showStartMenu(); }
 }
 
+// Capacity and upgrade prices keep the level route useful while leaving room
+// for spending on rerolls, purchases, and star upgrades.
+const RIFT_FIELD_CAP_BY_LEVEL = Object.freeze({1:41,2:44,3:48,4:55,5:65,6:80});
+const RIFT_LEVEL_UP_PRICES = Object.freeze({1:8,2:11,3:16,4:23,5:32});
+fieldCap=function(){return RIFT_FIELD_CAP_BY_LEVEL[S.level]||41};
+botFieldCap=function(){return RIFT_FIELD_CAP_BY_LEVEL[S.botLevel]||41};
+levelPrice=function(level){return RIFT_LEVEL_UP_PRICES[level]||45};
+
+function riftShopWeights(level){
+  const step=Math.max(0,Math.min(5,level-1));
+  return{p:48-step,n:16+step*.2,b:16+step*.2,r:10+step*.2,q:5+step*.2,k:5+step*.2};
+}
+function riftRollShop(level,seed){
+  const weights=riftShopWeights(level),kinds=Object.keys(weights),total=Object.values(weights).reduce((sum,value)=>sum+value,0);
+  const offerSeed=(seed*9301+49297)%233280;let rollSeed=offerSeed;
+  const rnd=()=>{rollSeed=(rollSeed*9301+49297)%233280;return rollSeed/233280};
+  const offers=[];
+  for(let i=0;i<4;i++){
+    let roll=rnd()*total,kind=kinds.find(candidate=>(roll-=weights[candidate])<0)||'p';
+    offers.push({kind,price:BUY_PRICE[kind]});
+  }
+  return{seed:offerSeed,offers};
+}
+freshOffers=function(){
+  const result=riftRollShop(S.level,randomOfferSeed());S.offerSeed=result.seed;S.offers=result.offers;
+};
+botMakeOffers=function(){
+  const result=riftRollShop(S.botLevel,S.botOfferSeed);S.botOfferSeed=result.seed;S.botOffers=result.offers;
+};
+
+const RIFT_VOLUME_STORAGE_KEY='chessRiftVolume';
+function riftReadVolume(){
+  try{const stored=localStorage.getItem(RIFT_VOLUME_STORAGE_KEY);if(stored===null)return 3;const level=Number(stored);return Number.isInteger(level)&&level>=0&&level<=5?level:3}
+  catch{return 3}
+}
+let riftVolumeLevel=riftReadVolume();
+function riftVolumeRatio(){return .62*riftVolumeLevel/5}
+function riftSyncVolumeControl(){
+  const value=$('volumeValue'),battery=$('volumeBattery'),toggle=$('volumeSettingsButton'),panel=$('volumePanel');
+  if(value)value.textContent=`${riftVolumeLevel} / 5`;
+  if(battery)for(const button of battery.querySelectorAll('[data-level]')){
+    const level=Number(button.dataset.level);
+    button.classList.toggle('active',riftVolumeLevel>0&&level>0&&level<=riftVolumeLevel);
+    button.setAttribute('aria-pressed',String(level===riftVolumeLevel));
+  }
+  if(toggle&&panel){toggle.setAttribute('aria-expanded',String(!panel.hidden));toggle.setAttribute('aria-label',panel.hidden?'음량 설정 열기':'음량 설정 닫기')}
+}
+function setGameVolume(level){
+  const next=Number(level);if(!Number.isInteger(next)||next<0||next>5)return;
+  riftVolumeLevel=next;try{localStorage.setItem(RIFT_VOLUME_STORAGE_KEY,String(next))}catch{}
+  for(const audio of chessComAudioCache.values())audio.volume=riftVolumeRatio();
+  riftSyncVolumeControl();
+}
+function toggleVolumeSettings(){
+  const panel=$('volumePanel');if(!panel)return;panel.hidden=!panel.hidden;riftSyncVolumeControl();
+}
+function closeVolumeSettings(){const panel=$('volumePanel');if(panel&&!panel.hidden){panel.hidden=true;riftSyncVolumeControl()}}
+playChessComSound=function(name){
+  if(name==='checkmate'){playChessComSound('check');window.setTimeout(()=>playChessComSound('end'),260);return}
+  const file=chessComSoundFiles[name];if(!file)return;
+  let audio=chessComAudioCache.get(name);
+  if(!audio){audio=new Audio(chessComSoundBase+file);audio.preload='auto';chessComAudioCache.set(name,audio)}
+  try{audio.volume=riftVolumeRatio();audio.currentTime=0;const playing=audio.play();if(playing?.catch)playing.catch(()=>{})}catch{}
+};
+const riftVolumeBattery=$('volumeBattery');
+if(riftVolumeBattery)riftVolumeBattery.addEventListener('click',event=>{const button=event.target.closest('[data-level]');if(button)setGameVolume(button.dataset.level)});
+const riftVolumeButton=$('volumeSettingsButton');
+if(riftVolumeButton)riftVolumeButton.addEventListener('click',toggleVolumeSettings);
+document.addEventListener('pointerdown',event=>{if(!$('volumeSettings')?.contains(event.target))closeVolumeSettings()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeVolumeSettings()});
+riftSyncVolumeControl();
+freshOffers();
+render();
+
