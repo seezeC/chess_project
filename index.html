@@ -84,10 +84,11 @@ html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%}
 body{overflow-x:hidden;min-height:100svh}
 .shell{width:100%;min-width:0}
 .layout,.panel,.board-panel,.left,.right{min-width:0}
-.board-wrap{width:100%;max-width:680px}
+.board-wrap{width:100%;max-width:680px;padding-left:26px;padding-right:4px}
 .board{width:100%}
 .coords{z-index:5}
-.coords.ranks{left:-16px;width:12px;text-align:center}
+.coords.files{left:26px;right:4px}
+.coords.ranks{left:2px;width:20px;text-align:center}
 @media(max-width:760px){
   .shell{padding:12px max(12px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
   .topbar{gap:10px}
@@ -103,10 +104,10 @@ body{overflow-x:hidden;min-height:100svh}
   .board-title h1{font-size:18px}
   .board-title p{font-size:12px}
   .turn-tag{flex:none;white-space:nowrap;padding:6px 8px;font-size:10px}
-  .board-wrap{width:calc(100% - 16px);margin:0 0 0 16px}
+  .board-wrap{width:100%;margin:0 auto;padding-left:24px;padding-right:4px}
   .board{border-width:5px}
-  .coords.ranks{left:-16px;top:6px;bottom:6px;width:12px;font-size:10px}
-  .coords.files{left:25px;right:7px;bottom:-16px;font-size:10px}
+  .coords.ranks{left:0;top:6px;bottom:6px;width:20px;font-size:10px}
+  .coords.files{left:24px;right:4px;bottom:-16px;font-size:10px}
   .piece{font-size:clamp(24px,8.8vw,44px)}
   .turnbar{flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
   .turnbar>div:first-child{flex:1 0 100%}
@@ -139,8 +140,9 @@ body{overflow-x:hidden;min-height:100svh}
   .top-state .pill b{font-size:12px}
   .phase-pill{white-space:nowrap}
   .board-panel{padding-inline:10px}
-  .board-wrap{width:calc(100% - 14px);margin-left:14px}
-  .coords.ranks{left:-14px}
+  .board-wrap{width:100%;margin:0 auto;padding-left:22px;padding-right:4px}
+  .coords.ranks{left:0;width:18px}
+  .coords.files{left:22px;right:4px}
   .clock-card{align-items:flex-start;flex-direction:column}
   .shop-section{grid-template-columns:minmax(0,1fr)}
   .offer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
