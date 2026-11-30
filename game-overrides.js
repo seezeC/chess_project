@@ -1056,8 +1056,7 @@ addLog = function (...args) {
 
 const riftRenderLogBeforeStealthFilter = renderLog;
 renderLog = function (...args) {
-  const isLiveGame = ['battle','roomBattle'].includes(S.mode);
-  if (!isLiveGame || !['single','multi'].includes(S.gameMode)) return riftRenderLogBeforeStealthFilter(...args);
+  if (!['single','multi'].includes(S.gameMode)) return riftRenderLogBeforeStealthFilter(...args);
   const viewerColor = S.gameMode === 'single' ? 'w' : S.playerColor;
   const fullLog = S.log;
   S.log = fullLog.filter(entry => !(entry.stealthMove && entry.color !== viewerColor));
