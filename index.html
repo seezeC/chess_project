@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>체스 리프트</title>
 <style>
 :root{--bg:#101413;--panel:#1a211e;--panel2:#202925;--line:#344039;--text:#f2f4e9;--muted:#a0ada4;--lime:#c4f277;--gold:#efc86c;--red:#f27971;--teal:#87d7bf;--sq1:#dee1c9;--sq2:#71887c;--ink:#24332b;--cream:#fffef0;--shadow:0 24px 60px #0005}
@@ -89,7 +89,7 @@ body{overflow-x:hidden;min-height:100svh}
 .coords{z-index:5}
 .coords.ranks{left:-16px;width:12px;text-align:center}
 @media(max-width:760px){
-  .shell{padding:12px max(12px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-right))}
+  .shell{padding:12px max(12px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
   .topbar{gap:10px}
   .top-state{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
   .pill{min-height:40px;display:flex;align-items:center}
@@ -106,7 +106,7 @@ body{overflow-x:hidden;min-height:100svh}
   .board-wrap{width:calc(100% - 16px);margin:0 0 0 16px}
   .board{border-width:5px}
   .coords.ranks{left:-16px;top:6px;bottom:6px;width:12px;font-size:10px}
-  .coords.files{left:15px;right:7px;bottom:-16px;font-size:10px}
+  .coords.files{left:25px;right:7px;bottom:-16px;font-size:10px}
   .piece{font-size:clamp(24px,8.8vw,44px)}
   .turnbar{flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
   .turnbar>div:first-child{flex:1 0 100%}
