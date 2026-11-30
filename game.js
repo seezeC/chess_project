@@ -718,10 +718,22 @@ function renderClockDisplay(now=Date.now()){
   if(prep){if(!Number.isFinite(S.prepStartedAt))S.prepStartedAt=now;const value=Math.max(0,PREP_CLOCK_MS-(now-S.prepStartedAt));$('prepClockValue').textContent=clockText(value);prepCard.classList.toggle('low-time',value<=30000)}
 }
 function renderCostMeter(){const current=fieldCost(),maximum=fieldCap(),value=$('costValue'),bar=$('costBar');if(value)value.textContent=`${current} / ${maximum}`;if(bar)bar.style.width=`${Math.min(100,maximum?current/maximum*100:0)}%`;const top=$('fieldTop');if(top)top.textContent=`${current} / ${maximum}`}
+function ensureTimedPrepStart(){
+  if(!hasFieldKing()){
+    let king=S.white.find(piece=>piece.alive&&piece.kind==='k'&&piece.isRoyal);
+    if(!king){king=unit('wK'+Math.random().toString(36).slice(2,8),'w','k',4,0,{isRoyal:true,isCore:true,inField:true});S.white.push(king)}
+    for(const row of S.board)for(const piece of row)if(piece?.id===king.id)row[piece.x]=null;
+    const occupant=S.board[0][4];if(occupant&&occupant.id!==king.id){occupant.inField=false;S.board[0][4]=null}
+    king.alive=true;king.inField=true;king.isRoyal=true;king.isCore=true;king.kind='k';king.color='w';king.x=4;king.y=0;king.home={x:4,y:0};S.board[0][4]=king;
+  }
+  const extras=S.white.filter(piece=>piece.alive&&piece.inField&&!piece.isRoyal).sort((a,b)=>cost(b)-cost(a));
+  for(const piece of extras){if(fieldCost()<=fieldCap())break;for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===piece.id)row[x]=null;piece.inField=false}
+  S.selected=null;S.legal=[];
+}
 function autoAdvanceExpiredPrep(){
   if(S.mode!=='prep')return;
   for(const id of [...S.pendingAbilityUnits]){const piece=S.white.find(candidate=>candidate.id===id);const ability=piece&&ABILITY_OPTIONS[piece.kind]?.[0]?.[0];if(ability)chooseAbility(id,ability)}
-  S.prepStartedAt=null;openNextRound();
+  ensureTimedPrepStart();S.prepStartedAt=null;openNextRound();
   if(S.mode==='prep'){S.prepStartedAt=Date.now();S.statusText='정비 시간이 끝났습니다. 킹 배치와 코스트 조건을 맞추면 라운드를 시작할 수 있습니다.';render()}
 }
 function timerTick(){
