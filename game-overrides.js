@@ -5,6 +5,8 @@ let riftPrepStartLogLength = 0;
 let riftRoomMaintenance = false;
 let riftRoomBattleOpening = null;
 let riftRoomPrepDeadline = null;
+let riftRoomPrepTimedOut = false;
+let riftRoomPrepTimeoutRetry = 0;
 let riftRoomRoundEarned = 0;
 let riftRoomGoodStreak = 0;
 
@@ -213,6 +215,7 @@ function riftPrepareRoomRound(message) {
   S.selected = null;S.legal = [];S.side = 'w';S.preMovesRemaining = S.level;S.prepMoveUndo = [];S.prepLastMover = null;riftPrepLeadMovesUsed = 0;
   S.pendingAbilityUnits = [];S.board = makeBoard();S.board.ep = null;S.lastMove = null;S.halfmoveClock = 0;
   S.positionCounts = {};freshOffers();riftRoomBattleOpening = null;riftRoomPrepDeadline = Date.now() + 120000;
+  riftRoomPrepTimedOut = false;riftRoomPrepTimeoutRetry = 0;
   riftRebuildPrepBoard();
   riftCapturePrepStart();render();
 }
@@ -351,17 +354,13 @@ benchSelected = function (...args) {
 
 setInterval(() => {
   if (!riftRoomMaintenance || S.mode !== 'roomPrep' || S.roomSelfReady || !riftRoomPrepDeadline || Date.now() < riftRoomPrepDeadline) return;
-  S.mode = 'prep';
-  try {
-    if (!hasFieldKing()) ensureTimedPrepStart();
-    S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;S.preMovesRemaining = S.level;
-  } finally { S.mode = 'roomPrep'; }
-  riftRoomPrepDeadline = null;readyRoom();
+  riftRoomPrepTimedOut = true;riftRoomPrepTimeoutRetry = 0;
+  riftPrepareTimedRoomFallback(false);
 }, 500);
 
 const riftPreviousEnterRoom = enterRoom;
 enterRoom = function (...args) {
-  riftRoomMaintenance = false;riftRoomBattleOpening = null;riftPrepStartUnits = null;riftPrepLeadMovesUsed = 0;riftRoomPrepDeadline = null;
+  riftRoomMaintenance = false;riftRoomBattleOpening = null;riftPrepStartUnits = null;riftPrepLeadMovesUsed = 0;riftRoomPrepDeadline = null;riftRoomPrepTimedOut = false;riftRoomPrepTimeoutRetry = 0;
   riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
   const result = riftPreviousEnterRoom(...args);
   S.round = 1;S.level = 1;S.gold = 5;S.offerSeed = Math.floor(Math.random() * 233280);
@@ -590,7 +589,7 @@ renderClockDisplay = function (now=Date.now()) {
   if(!panel||!pair||!card)return;
   panel.hidden=false;pair.hidden=true;card.hidden=false;
   $('clockCaption').textContent='정비 제한 · 02:00 · 종료 시 자동 진행';
-  const deadline=Number.isFinite(riftRoomPrepDeadline)?riftRoomPrepDeadline:(S.roomSelfReady?now:now+PREP_CLOCK_MS);
+  const deadline=Number.isFinite(riftRoomPrepDeadline)?riftRoomPrepDeadline:((S.roomSelfReady||riftRoomPrepTimedOut)?now:now+PREP_CLOCK_MS);
   const remaining=Math.max(0,deadline-now);
   $('prepClockValue').textContent=clockText(remaining);card.classList.toggle('low-time',remaining<=30000);
 };
@@ -726,5 +725,140 @@ render=function(...args){
   const result=riftRenderBeforeRoomPrepCounter(...args);
   if(S.gameMode==='multi'&&riftRoomMaintenance&&S.mode==='roomPrep')$('moveCount').textContent=`선행 수 ${riftPrepLeadMovesUsed}/${S.level}`;
   return result;
+};
+
+function riftRestoreRoomPrepStart(){
+  if(!riftPrepStartUnits)return false;
+  for(const piece of S.white.concat(S.black)){
+    const saved=riftPrepStartUnits.get(piece.id);
+    if(saved&&piece.alive){piece.inField=saved.inField;piece.x=saved.x;piece.y=saved.y;piece.home={...saved.home};piece.hasMoved=false;piece.immobilized=0}
+    else if(piece.inField)piece.inField=false;
+  }
+  riftRebuildPrepBoard();S.board.ep=null;S.lastMove=null;S.selected=null;S.legal=[];
+  S.log.length=riftPrepStartLogLength;S.prepMoveUndo=[];riftPrepLeadMovesUsed=0;S.preMovesRemaining=S.level;S.prepLastMover=null;
+  return true;
+}
+
+function riftEnsureTimedRoomKing(){
+  const kings=S.white.filter(piece=>piece.alive&&piece.kind==='k'&&piece.isRoyal);
+  let king=kings.find(piece=>piece.inField)||kings[0];
+  if(!king){king=unit(`wK${Math.random().toString(36).slice(2,8)}`,'w','k',4,0,{isRoyal:true,isCore:true,inField:false});S.white.push(king)}
+  for(const extra of kings)if(extra!==king){extra.isRoyal=false;extra.inField=false;for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===extra.id)row[x]=null}
+  for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===king.id)row[x]=null;
+  king.color='w';king.alive=true;king.isRoyal=true;king.kind='k';king.hasMoved=false;king.immobilized=0;
+  if(fieldCost()+(king.inField?0:cost(king))>fieldCap()){
+    const excess=S.white.filter(piece=>piece.alive&&piece.inField&&piece!==king&&!piece.isRoyal).sort((a,b)=>cost(b)-cost(a));
+    for(const piece of excess){if(fieldCost()+(king.inField?0:cost(king))<=fieldCap())break;piece.inField=false;for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===piece.id)row[x]=null}
+  }
+  const home=king.home||{x:4,y:0};let target=inside(home.x,home.y)&&home.y<=3&&!S.board[home.y][home.x]?{x:home.x,y:home.y}:null;
+  if(!target){for(let y=0;y<=3&&!target;y++)for(let x=0;x<8;x++)if(!S.board[y][x]){target={x,y};break}}
+  if(!target){
+    const displaced=S.board[0][4];if(displaced&&displaced.id!==king.id){const roster=S.white.find(piece=>piece.id===displaced.id);if(roster)roster.inField=false;S.board[0][4]=null}
+    target={x:4,y:0};
+  }
+  king.inField=true;king.x=target.x;king.y=target.y;king.home={...target};S.board[target.y][target.x]=king;
+  return hasFieldKing();
+}
+
+function riftRoomPrepLocallyValid(){
+  const pieces=S.white.filter(piece=>piece.alive),royalKings=pieces.filter(piece=>piece.kind==='k'&&piece.isRoyal);
+  if(!Number.isInteger(S.level)||S.level<1||S.level>6||!Number.isInteger(S.gold)||S.gold<0||S.gold>999||riftPrepLeadMovesUsed<0||riftPrepLeadMovesUsed>S.level||pieces.length>48||royalKings.length!==1||!hasFieldKing()||S.pendingAbilityUnits.length)return false;
+  let total=0;const squares=new Set();
+  for(const piece of pieces){
+    if(!'pnbrqk'.includes(piece.kind)||!Number.isInteger(piece.star)||piece.star<1||piece.star>3||!Number.isInteger(piece.hp)||piece.hp<1||piece.hp>3||!Number.isInteger(piece.maxHp)||piece.maxHp<piece.hp||piece.maxHp>3)return false;
+    if(piece.star===3&&!piece.ability)return false;
+    if(piece.ability&&!ABILITY_OPTIONS[piece.kind]?.some(option=>option[0]===piece.ability))return false;
+    if(piece.isRoyal&&piece.kind!=='k')return false;
+    if(!piece.inField)continue;
+    if(!/^[wb]_[A-Za-z0-9_-]{1,48}$/.test(`${S.playerColor}_${piece.id}`))return false;
+    if(!Number.isInteger(piece.x)||!Number.isInteger(piece.y)||piece.x<0||piece.x>7||piece.y<0||piece.y>3)return false;
+    const square=`${piece.x},${piece.y}`;if(squares.has(square))return false;squares.add(square);
+    if(S.board[piece.y]?.[piece.x]?.id!==piece.id)return false;
+    total+=cost(piece);
+  }
+  return total<=fieldCap();
+}
+
+function riftAutoChooseRoomAbilities(){
+  for(const id of [...S.pendingAbilityUnits]){
+    const piece=S.white.find(candidate=>candidate.id===id&&candidate.alive&&candidate.star===3),choice=ABILITY_OPTIONS[piece?.kind]?.[0];
+    if(!piece||!choice)continue;
+    piece.ability=choice[0];piece.maxHp=piece.kind==='k'&&choice[0]==='zombie'?3:2;piece.hp=piece.maxHp;
+    S.pendingAbilityUnits=S.pendingAbilityUnits.filter(candidate=>candidate!==id);
+  }
+  for(const piece of S.white)if(piece.alive&&piece.star===3&&!piece.ability){const fallback=ABILITY_OPTIONS[piece.kind]?.[0];if(fallback){piece.ability=fallback[0];piece.maxHp=piece.kind==='k'&&fallback[0]==='zombie'?3:2;piece.hp=piece.maxHp}}
+  S.pendingAbilityUnits=[];
+}
+
+function riftPrepareTimedRoomFallback(forceRestore=false){
+  const previousMode=S.mode,previousColor=S.playerColor;S.mode='prep';S.playerColor='w';S.side='w';S.roomSelfReady=false;
+  try{
+    if(forceRestore)riftRestoreRoomPrepStart();
+    riftAutoChooseRoomAbilities();
+    if(!hasFieldKing())riftEnsureTimedRoomKing();
+    if(!riftRoomPrepLocallyValid()){
+      riftRestoreRoomPrepStart();riftAutoChooseRoomAbilities();riftEnsureTimedRoomKing();
+    }
+    if(!riftRoomPrepLocallyValid()){
+      for(const piece of S.white)if(piece.alive&&!piece.isRoyal&&piece.inField&&piece.y>3){piece.inField=false;for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===piece.id)row[x]=null}
+      for(const piece of S.white.filter(candidate=>candidate.alive&&candidate.inField&&!candidate.isRoyal).sort((a,b)=>cost(b)-cost(a))){if(fieldCost()<=fieldCap())break;piece.inField=false;for(const row of S.board)for(let x=0;x<8;x++)if(row[x]?.id===piece.id)row[x]=null}
+      riftEnsureTimedRoomKing();
+    }
+    S.prepMoveUndo=[];riftPrepLeadMovesUsed=0;S.preMovesRemaining=S.level;S.selected=null;S.legal=[];
+  }finally{S.mode=previousMode;S.playerColor=previousColor;S.side='w'}
+  riftRoomPrepDeadline=null;S.statusText='정비 시간이 끝나 배치를 확정하고 라운드를 시작합니다.';render();readyRoom();
+}
+
+function riftRetryTimedRoomPrep(){
+  if(!riftRoomPrepTimedOut||riftRoomPrepTimeoutRetry>=1||!riftRoomMaintenance||S.mode!=='roomPrep')return false;
+  riftRoomPrepTimeoutRetry++;riftPrepareTimedRoomFallback(true);return true;
+}
+
+const riftHandleRoomBeforeTimedPrepRecovery=handleRoomMessage;
+handleRoomMessage=function(message){
+  if((message?.type==='error'||message?.type==='prep-error')&&riftRetryTimedRoomPrep())return;
+  return riftHandleRoomBeforeTimedPrepRecovery(message);
+};
+
+const riftClickSquareBeforeRoomPrepSelection=clickSquare;
+clickSquare=function(x,y){
+  if(S.gameMode==='multi'&&riftRoomMaintenance&&S.mode==='roomPrep'){
+    if(S.roomSelfReady){riftPlayRejectedActionBeep();return}
+    const previousMode=S.mode,previousColor=S.playerColor;S.mode='prep';S.playerColor='w';S.side='w';
+    try{return riftClickSquareBeforeRoomPrepSelection(x,y)}
+    finally{S.mode=previousMode;S.playerColor=previousColor;render()}
+  }
+  return riftClickSquareBeforeRoomPrepSelection(x,y);
+};
+
+document.addEventListener('click',event=>{
+  if(S.gameMode!=='multi'||!riftRoomMaintenance||S.mode!=='roomPrep')return;
+  if(ignoreBoardClick&&event.target.closest('#board .sq, #benchList .unit-chip')){ignoreBoardClick=false;event.preventDefault();event.stopImmediatePropagation();return}
+  const chip=event.target.closest('#benchList .unit-chip');
+  if(chip){event.preventDefault();event.stopImmediatePropagation();if(S.roomSelfReady){riftPlayRejectedActionBeep();return}const piece=S.white.find(candidate=>candidate.id===chip.dataset.unitId&&candidate.alive&&!candidate.inField);if(!piece)return;S.selected=S.selected===piece.id?null:piece.id;S.legal=[];render();return}
+  const cell=event.target.closest('#board .sq');if(!cell)return;
+  event.preventDefault();event.stopImmediatePropagation();const square=squareIndex(cell.getAttribute('aria-label'));clickSquare(square.x,square.y);
+},true);
+
+let riftRejectedActionAudio=null;
+function riftPlayRejectedActionBeep(){
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return;
+    if(!riftRejectedActionAudio)riftRejectedActionAudio=new AudioContextClass();
+    const context=riftRejectedActionAudio,resumed=context.resume?.();resumed?.catch?.(()=>{});const start=context.currentTime;
+    for(const [offset,frequency] of [[0,740],[0.12,520]]){
+      const oscillator=context.createOscillator(),gain=context.createGain(),time=start+offset;
+      oscillator.type='square';oscillator.frequency.setValueAtTime(frequency,time);
+      gain.gain.setValueAtTime(0.0001,time);gain.gain.exponentialRampToValueAtTime(0.055,time+0.012);gain.gain.exponentialRampToValueAtTime(0.0001,time+0.085);
+      oscillator.connect(gain);gain.connect(context.destination);oscillator.start(time);oscillator.stop(time+0.09);
+    }
+  }catch{}
+}
+
+const riftToastBeforeRejectedBeeps=toast;
+toast=function(message){
+  const warning=/선택하세요|입력하세요|연결에 실패|서버 연결 실패|연결할 수 없|불가|불가능|못합니다|부족|초과|없습니다|없어요|없는 수|필요합니다|필요하세요|올바르지|유효하지|행마법에 맞지|이동할 수 없|배치할 수 없|시작할 수 없|한도|다시 정비|기다려 주세요|할 수 없습니다|안 됩니다|않습니다|실패했습니다|막혀 있습니다|킹을.*배치|합법.*남았|비어 있는|빈칸|유효한 칸|다른 진영|먼저.*하세요|확인해 주세요|node\.js/i.test(String(message));
+  if(warning){riftPlayRejectedActionBeep();return}
+  return riftToastBeforeRejectedBeeps(message);
 };
 

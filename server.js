@@ -376,14 +376,17 @@ const ROOM_ABILITY_COST = { p: 2, n: 4, b: 4, r: 5, q: 7, k: 5 };
 const ROOM_ABILITIES = { p: ['charge', 'claw'], n: ['backstep', 'unicorn'], b: ['billiard', 'stealth'], r: ['fortify', 'cannon'], q: ['assassin', 'abduct'], k: ['zombie', 'schrodinger'] };
 function validateRoomPrep(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Number.isInteger(raw.level) || raw.level < 1 || raw.level > 6 || !Number.isInteger(raw.gold) || raw.gold < 0 || raw.gold > 999 || !Number.isInteger(raw.leadMovesUsed) || raw.leadMovesUsed < 0 || raw.leadMovesUsed > raw.level || !Array.isArray(raw.units) || raw.units.length > 48) return null;
-  const maxCost = 41 + (raw.level - 1) * 10, maxRows = Math.min(6, 2 + Math.floor((raw.level - 1) / 2));
+  const maxCost = 41 + (raw.level - 1) * 10;
   let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), units = [];
   for (const unit of raw.units) {
     if (!unit || typeof unit !== 'object' || Array.isArray(unit)) return null;
     const { id, kind, star, hp, maxHp, ability, isRoyal, isCore, inField, x, y } = unit;
     if (typeof id !== 'string' || !/^[wb]_[A-Za-z0-9_-]{1,48}$/.test(id) || ids.has(id) || !Object.hasOwn(ROOM_KIND_COST, kind) || !Number.isInteger(star) || star < 1 || star > 3 || !Number.isInteger(hp) || hp < 1 || hp > 3 || !Number.isInteger(maxHp) || maxHp < hp || maxHp > 3 || (star === 3 && ability == null) || (ability != null && (star !== 3 || !ROOM_ABILITIES[kind].includes(ability))) || typeof isRoyal !== 'boolean' || typeof isCore !== 'boolean' || typeof inField !== 'boolean') return null;
     if (!Number.isInteger(x) || x < 0 || x > 7 || !Number.isInteger(y) || y < 0 || y > 3) return null;
-    if (inField && y >= maxRows) return null;
+    // Deployment rows are limited by level when a piece is first placed.
+    // Legal maintenance moves may advance an already placed piece as far as
+    // the fourth rank, so validate the owned half-board above rather than
+    // rejecting valid d4/e4 and queen development positions here.
     if (kind === 'k' && isRoyal) { kings++; if (inField) fieldKings++; }
     if (isRoyal && kind !== 'k') return null;
     ids.add(id);
