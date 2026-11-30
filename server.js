@@ -331,12 +331,14 @@ function insufficientMaterial(board) {
   return false;
 }
 
-function gameResult(game) {
+function gameResult(game, checkDrawRules = true) {
   const moves = legalMoves(game, game.side);
   if (!moves.length) return inCheck(game.board, game.side) ? { outcome: opposite(game.side), reason: '체크메이트' } : { outcome: 'draw', reason: '스테일메이트' };
-  if (game.halfmoveClock >= 100) return { outcome: 'draw', reason: '50수 규칙 무승부' };
-  if (insufficientMaterial(game.board)) return { outcome: 'draw', reason: '기물 부족 무승부' };
-  if ((game.repetitions.get(positionKey(game)) || 0) >= 3) return { outcome: 'draw', reason: '동일 포지션 3회 반복 무승부' };
+  if (checkDrawRules) {
+    if (game.halfmoveClock >= 100) return { outcome: 'draw', reason: '50수 규칙 무승부' };
+    if (insufficientMaterial(game.board)) return { outcome: 'draw', reason: '기물 부족 무승부' };
+    if ((game.repetitions.get(positionKey(game)) || 0) >= 3) return { outcome: 'draw', reason: '동일 포지션 3회 반복 무승부' };
+  }
   return null;
 }
 
@@ -488,13 +490,13 @@ function handleMove(peer, room, rawMove) {
   sendRoom(room, { type: 'move', side: peer.side, move: movePayload, extra, clocks: { ...game.clocks } }, peer);
   send(peer, { type: 'clock-sync', clocks: { ...game.clocks }, side: game.side });
   if (extra) return;
-  const ending = gameResult(game);
+  const ending = gameResult(game, room.round >= 4);
   if (ending) {
     if (ending.reason === '체크메이트') finishRoomCampaign(room, ending.outcome, ending.reason);
     else finishRoomStage(room, ending.outcome, ending.reason);
     return;
   }
-  const stageLimit = ({ 1: 10, 2: 17, 3: 25 })[room.round];
+  const stageLimit = ({ 1: 8, 2: 14, 3: 20 })[room.round];
   if (stageLimit && game.stageMoves >= stageLimit) finishRoomStage(room, 'draw', `${stageLimit}수 종료 · 정비 단계로 이동합니다.`);
 }
 
@@ -541,13 +543,13 @@ function handleRoomAbility(peer, room, message) {
   game.side = opposite(peer.side);game.stageMoves = (game.stageMoves || 0) + (peer.side === 'b' ? 1 : 0);
   const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1);
   sendRoom(room, { type: 'ability', side: peer.side, action, x, y, targetX, targetY, toX, toY, decoyId, clocks: { ...game.clocks } });
-  const ending = gameResult(game);
+  const ending = gameResult(game, room.round >= 4);
   if (ending) {
     if (ending.reason === '체크메이트') finishRoomCampaign(room, ending.outcome, ending.reason);
     else finishRoomStage(room, ending.outcome, ending.reason);
     return;
   }
-  const stageLimit = ({ 1: 10, 2: 17, 3: 25 })[room.round];
+  const stageLimit = ({ 1: 8, 2: 14, 3: 20 })[room.round];
   if (stageLimit && game.stageMoves >= stageLimit) finishRoomStage(room, 'draw', `${stageLimit}수 종료 · 정비 단계로 이동합니다.`);
 }
 
