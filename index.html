@@ -71,12 +71,19 @@
 .round-announcement-card strong{color:var(--text);font-size:24px}
 @keyframes round-announcement-in{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 </style>
+<style>
+.clock-caption{display:none!important}
+.room-prep-exit{width:34px;height:34px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:28px;line-height:1;cursor:pointer}
+.room-prep-exit:hover{background:#ffffff12;color:var(--text)}
+.room-prep-exit[hidden],#clockCaption[hidden]{display:none!important}
+#prepClockCard{justify-content:center}
+</style>
 </head>
 <body class="start-screen">
 <div class="shell">
   <header class="topbar">
     <div class="brand"><div class="brand-mark">♞</div><div><div class="brand-name">CHESS RIFT</div><div class="brand-sub">A CHESS AUTO-BATTLER PROTOTYPE</div></div></div>
-    <div class="top-state"><span class="pill phase-pill" id="phasePill">오프닝 라운드</span><span class="pill">LEVEL <b id="levelTop">1</b></span><span class="pill">FIELD <b id="fieldTop">0 / 41</b></span><span class="pill">GOLD <b id="goldTop">5</b></span></div>
+    <div class="top-state"><span class="pill phase-pill" id="phasePill">오프닝 라운드</span><span class="pill">LEVEL <b id="levelTop">1</b></span><span class="pill">FIELD <b id="fieldTop">0 / 41</b></span><span class="pill">GOLD <b id="goldTop">5</b></span><button type="button" class="room-prep-exit" id="roomPrepExit" aria-label="방 생성 또는 참가로 돌아가기" title="나가기" hidden>×</button></div>
   </header>
   <div class="layout">
     <aside class="panel side left">
@@ -85,7 +92,7 @@
       <div class="action-row"><button class="btn primary" id="levelBtn">레벨업 <span class="cost">10G</span></button><button class="btn" id="rerollBtn">↻ 리롤 <span class="cost">2G</span></button></div>
       <div class="tiny" id="levelNote">필드 한도 +10 · 배치 2행</div>
       <div class="side-section shop-section">
-        <div><div class="section-head"><h2>상점</h2><span class="tiny">4칸 · 구매 시 비움</span></div><div class="offer-grid" id="offers"></div><p class="hint">구매한 칸은 비어 있으며 리롤 또는 다음 라운드까지 유지됩니다. 같은 기물 3개는 자동으로 ★2 합성됩니다.</p></div>
+        <div><div class="section-head"><h2>상점</h2><span class="tiny">4칸 · 구매 시 비움</span></div><div class="offer-grid" id="offers"></div></div>
         <div><div class="section-head"><h2>기물 작업대</h2><span class="tiny" id="selectedLabel">선택 없음</span></div><div class="action-row"><button class="btn small ghost" id="benchBtn">대기석으로</button><button class="btn small warn" id="sellBtn">선택 기물 판매</button></div><div id="unitReport" class="unit-report">작업할 기물을 선택하세요.</div><div id="abilityPicker"></div><p class="hint">대기석의 같은 기물 3개 → ★2 · ★2 2개 → ★3 및 특수 능력 선택. 필드에 배치된 기물은 합성되지 않습니다.</p></div>
       </div>
       <div class="side-section" id="benchSection"><div class="section-head"><h2>대기석</h2><span class="tiny" id="benchCount">0기물</span></div><div class="reserve roster-list" id="benchList"></div></div>
@@ -93,12 +100,12 @@
     <main class="panel board-panel">
       <div class="board-head"><div class="board-title"><h1 id="boardTitle">왕의 첫 수</h1><p id="boardSub">기본 체스 포지션에서 첫 라운드를 시작합니다.</p></div><span class="turn-tag" id="turnTag">WHITE TO MOVE</span></div>
       <div class="clock-panel" id="clockPanel" hidden aria-live="polite">
-        <div class="clock-caption" id="clockCaption">라운드 제한 · 각 진영 05:00</div>
+        <div class="clock-caption" id="clockCaption" hidden></div>
         <div class="clock-pair" id="battleClockPair">
           <div class="clock-card" id="whiteClockCard"><span id="whiteClockLabel">백</span><strong id="whiteClockValue">05:00</strong></div>
           <div class="clock-card" id="blackClockCard"><span id="blackClockLabel">흑</span><strong id="blackClockValue">05:00</strong></div>
         </div>
-        <div class="clock-card prep-clock-card" id="prepClockCard" hidden><span>정비 남은 시간 · 종료 시 자동 진행</span><strong id="prepClockValue">02:00</strong></div>
+        <div class="clock-card prep-clock-card" id="prepClockCard" hidden><strong id="prepClockValue">02:00</strong></div>
       </div>
       <div id="opponentRoster" class="opponent-roster" hidden aria-live="polite"></div>
       <div class="board-wrap"><div class="coords ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="board" id="board" role="grid" aria-label="체스판"></div><div class="coords files"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
