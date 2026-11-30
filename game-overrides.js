@@ -210,7 +210,7 @@ function riftPrepareRoomRound(message) {
   S.finish = { outcome: draw ? 'draw' : win ? 'win' : 'loss',reason: message.reason || '라운드 종료' };
   S.roundEarned = 0;S.stageMoves = 0;S.mode = 'roomPrep';riftRoomMaintenance = true;
   S.roomSelfReady = false;S.roomPeerReady = false;S.roomPeerConnected = true;S.statusText = `정비 골드 +${total}G · 상대 정비는 비공개입니다.`;
-  S.selected = null;S.legal = [];S.preMovesRemaining = S.level;S.prepMoveUndo = [];S.prepLastMover = null;
+  S.selected = null;S.legal = [];S.side = 'w';S.preMovesRemaining = S.level;S.prepMoveUndo = [];S.prepLastMover = null;riftPrepLeadMovesUsed = 0;
   S.pendingAbilityUnits = [];S.board = makeBoard();S.board.ep = null;S.lastMove = null;S.halfmoveClock = 0;
   S.positionCounts = {};freshOffers();riftRoomBattleOpening = null;riftRoomPrepDeadline = Date.now() + 120000;
   riftRebuildPrepBoard();
@@ -578,5 +578,153 @@ const riftRoomClickBeforeAbility = clickSquare;
 clickSquare = function (x,y) {
   if(S.gameMode==='multi'&&S.mode==='roomBattle'&&S.abilityMode?.type?.startsWith('room')){riftHandleRoomAbilitySquare(x,y);return;}
   return riftRoomClickBeforeAbility(x,y);
+};
+
+// Room maintenance is stored as roomPrep rather than prep. Keep the shared
+// two-minute card visible while that private planning phase is active.
+const riftRenderClockBeforeRoomPrep = renderClockDisplay;
+renderClockDisplay = function (now=Date.now()) {
+  riftRenderClockBeforeRoomPrep(now);
+  if (S.gameMode!=='multi'||!riftRoomMaintenance||S.mode!=='roomPrep'||document.body.classList.contains('start-screen')) return;
+  const panel=$('clockPanel'),pair=$('battleClockPair'),card=$('prepClockCard');
+  if(!panel||!pair||!card)return;
+  panel.hidden=false;pair.hidden=true;card.hidden=false;
+  $('clockCaption').textContent='정비 제한 · 02:00 · 종료 시 자동 진행';
+  const deadline=Number.isFinite(riftRoomPrepDeadline)?riftRoomPrepDeadline:(S.roomSelfReady?now:now+PREP_CLOCK_MS);
+  const remaining=Math.max(0,deadline-now);
+  $('prepClockValue').textContent=clockText(remaining);card.classList.toggle('low-time',remaining<=30000);
+};
+
+// The server/client prep counter is one action per legal chess move. Only
+// moving a core piece among its empty original setup squares is free.
+function riftEnterRoomPrep(action) {
+  const oldMode=S.mode,oldColor=S.playerColor;
+  S.mode='prep';S.playerColor='w';
+  try{return action()}
+  finally{S.mode=oldMode;S.playerColor=oldColor;render()}
+}
+
+function riftPaintRoomPrepDrag(drag) {
+  const board=$('board');
+  for(const cell of board.children)cell.classList.remove('selected','legal','capture','prep-cost');
+  if(drag.fromBench){
+    const piece=S.white.find(candidate=>candidate.id===drag.pieceId);
+    drag.dropSquares=benchDeploymentTargets(piece);paintBenchDeploymentTargets(drag.dropSquares);return;
+  }
+  const piece=S.board?.flat().find(candidate=>candidate?.id===drag.pieceId);
+  if(piece)board.querySelector(`[aria-label="${coord(piece.x,piece.y)}"]`)?.classList.add('selected');
+  for(const move of drag.moves||[])board.querySelector(`[aria-label="${coord(move.tx,move.ty)}"]`)?.classList.add('legal');
+}
+
+// Install room prep drag handling separately: the older pointer handlers are
+// intentionally scoped to single-player prep and otherwise ignore roomPrep.
+document.addEventListener('pointerdown',event=>{
+  if(S.gameMode!=='multi'||!riftRoomMaintenance||S.mode!=='roomPrep'||S.roomSelfReady)return;
+  const chip=event.target.closest('.unit-chip');
+  if(chip){
+    const piece=S.white.find(candidate=>candidate.id===chip.dataset.unitId&&candidate.alive&&!candidate.inField);
+    if(!piece)return;
+    activeDrag={roomPrep:true,fromBench:true,pieceId:piece.id,cell:chip,startX:event.clientX,startY:event.clientY,moved:false,pointerId:event.pointerId,ghost:null,dropSquares:[]};
+    try{chip.setPointerCapture(event.pointerId)}catch{}
+    event.stopImmediatePropagation();return;
+  }
+  const cell=event.target.closest('.sq');if(!cell)return;
+  const from=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[from.y]?.[from.x];
+  if(!piece||piece.color!=='w')return;
+  const moves=riftEnterRoomPrep(()=>prepMovesFrom(piece.id));
+  // Do not set the legacy `prep` flag here: older single-player document
+  // handlers also listen for it and would consume this drag before us.
+  activeDrag={roomPrep:true,pieceId:piece.id,from,cell,startX:event.clientX,startY:event.clientY,moved:false,pointerId:event.pointerId,ghost:null,moves};
+  try{cell.setPointerCapture(event.pointerId)}catch{}
+  event.stopImmediatePropagation();
+},true);
+
+document.addEventListener('pointermove',event=>{
+  const drag=activeDrag;if(!drag?.roomPrep||event.pointerId!==drag.pointerId)return;
+  if(!drag.moved&&Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>7){
+    drag.moved=true;drag.cell.classList.add('drag-origin');
+    S.selected=drag.pieceId;S.legal=drag.moves||[];riftPaintRoomPrepDrag(drag);createDragGhost(drag,event);
+  }
+  if(drag.moved){placeDragGhost(event);event.preventDefault()}
+  event.stopImmediatePropagation();
+},true);
+
+document.addEventListener('pointerup',event=>{
+  const drag=activeDrag;if(!drag?.roomPrep||event.pointerId!==drag.pointerId)return;
+  activeDrag=null;clearDragVisual(drag);
+  if(!drag.moved){event.stopImmediatePropagation();return}
+  event.preventDefault();event.stopImmediatePropagation();
+  ignoreBoardClick=true;setTimeout(()=>{ignoreBoardClick=false},160);
+  const drop=document.elementFromPoint(event.clientX,event.clientY);
+  if(drag.fromBench){
+    const square=drop?.closest('.sq');
+    if(!square){S.selected=drag.pieceId;S.legal=[];render();toast('대기석 기물을 배치 가능한 빈칸으로 드래그하세요.');return}
+    const to=squareIndex(square.getAttribute('aria-label'));
+    if(!drag.dropSquares?.some(candidate=>candidate.x===to.x&&candidate.y===to.y)){S.selected=drag.pieceId;render();toast('이 칸에는 기물을 배치할 수 없습니다.');return}
+    riftEnterRoomPrep(()=>{S.selected=drag.pieceId;S.legal=[];deploySelected(to.x,to.y);S.selected=null;S.legal=[]});return;
+  }
+  if(drop?.closest('#benchSection')){
+    riftEnterRoomPrep(()=>{S.selected=drag.pieceId;benchSelected()});return;
+  }
+  const square=drop?.closest('.sq');
+  if(!square){S.selected=drag.pieceId;render();toast('기물을 유효한 칸이나 대기석에 놓으세요.');return}
+  const to=squareIndex(square.getAttribute('aria-label')),move=drag.moves?.find(candidate=>candidate.tx===to.x&&candidate.ty===to.y);
+  if(move)riftEnterRoomPrep(()=>{S.selected=drag.pieceId;S.legal=drag.moves;executePrepMove(move)});
+  else{S.selected=drag.pieceId;render();toast('행마법에 맞지 않는 칸입니다. 기물은 원래 칸에 남아 있습니다.')}
+},true);
+
+document.addEventListener('pointercancel',event=>{
+  if(activeDrag?.roomPrep&&event.pointerId===activeDrag.pointerId){const drag=activeDrag;activeDrag=null;clearDragVisual(drag);S.selected=null;S.legal=[];render();event.stopImmediatePropagation()}
+},true);
+
+// Make ★3 pieces unmistakable on the board and expose their trait only on
+// a true hover over an opponent's piece (press/drag deliberately suppresses it).
+const riftRenderBoardBeforeThreeStar = renderBoard;
+renderBoard = function (...args) {
+  const result=riftRenderBoardBeforeThreeStar(...args);
+  for(const cell of $('board').children){
+    const square=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[square.y]?.[square.x],glyph=cell.querySelector('.piece'),star=cell.querySelector('.star');
+    cell.classList.toggle('three-star',piece?.star===3);
+    glyph?.classList.toggle('three-star',piece?.star===3);
+    if(star)star.style.display=piece?.star===3?'none':'';
+  }
+  return result;
+};
+
+const riftAbilityTooltip=document.createElement('div');
+riftAbilityTooltip.id='riftAbilityTooltip';riftAbilityTooltip.setAttribute('role','tooltip');riftAbilityTooltip.hidden=true;
+const riftTooltipEyebrow=document.createElement('small'),riftTooltipName=document.createElement('strong'),riftTooltipDescription=document.createElement('span');
+riftTooltipEyebrow.textContent='상대 3성 특성';riftAbilityTooltip.append(riftTooltipEyebrow,riftTooltipName,riftTooltipDescription);document.body.append(riftAbilityTooltip);
+let riftHoverBlockedUnitId=null,riftTooltipUnitId=null;
+function riftHideAbilityTooltip(){riftAbilityTooltip.hidden=true;riftTooltipUnitId=null}
+function riftShowAbilityTooltip(piece,event){
+  const ability=ABILITY_OPTIONS[piece.kind]?.find(option=>option[0]===piece.ability);if(!ability){riftHideAbilityTooltip();return}
+  riftTooltipName.textContent=ability[1];riftTooltipDescription.textContent=ability[2];riftAbilityTooltip.hidden=false;riftTooltipUnitId=piece.id;
+  const left=Math.min(event.clientX+14,window.innerWidth-riftAbilityTooltip.offsetWidth-12),top=Math.min(event.clientY+14,window.innerHeight-riftAbilityTooltip.offsetHeight-12);
+  riftAbilityTooltip.style.left=`${Math.max(12,left)}px`;riftAbilityTooltip.style.top=`${Math.max(12,top)}px`;
+}
+document.addEventListener('pointerdown',event=>{
+  const square=event.target.closest('#board .sq'),pos=square&&squareIndex(square.getAttribute('aria-label')),piece=pos&&S.board?.[pos.y]?.[pos.x];
+  if(piece)riftHoverBlockedUnitId=piece.id;
+  riftHideAbilityTooltip();
+},true);
+document.addEventListener('pointerout',event=>{
+  const from=event.target.closest('#board .sq'),to=event.relatedTarget?.closest?.('#board .sq');
+  if(from!==to){const pos=from&&squareIndex(from.getAttribute('aria-label')),piece=pos&&S.board?.[pos.y]?.[pos.x];if(piece?.id===riftHoverBlockedUnitId)riftHoverBlockedUnitId=null;if(piece?.id===riftTooltipUnitId)riftHideAbilityTooltip()}
+},true);
+document.addEventListener('pointermove',event=>{
+  if(event.buttons||activeDrag||S.gameMode!=='multi'||S.mode!=='roomBattle'){riftHideAbilityTooltip();return}
+  const square=event.target.closest('#board .sq');if(!square){riftHideAbilityTooltip();return}
+  const pos=squareIndex(square.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x];
+  if(!piece||piece.color===S.playerColor||piece.star!==3||!piece.ability||piece.id===riftHoverBlockedUnitId){riftHideAbilityTooltip();return}
+  if(riftTooltipUnitId!==piece.id||riftAbilityTooltip.hidden)riftShowAbilityTooltip(piece,event);
+  else{const left=Math.min(event.clientX+14,window.innerWidth-riftAbilityTooltip.offsetWidth-12),top=Math.min(event.clientY+14,window.innerHeight-riftAbilityTooltip.offsetHeight-12);riftAbilityTooltip.style.left=`${Math.max(12,left)}px`;riftAbilityTooltip.style.top=`${Math.max(12,top)}px`}
+});
+
+const riftRenderBeforeRoomPrepCounter=render;
+render=function(...args){
+  const result=riftRenderBeforeRoomPrepCounter(...args);
+  if(S.gameMode==='multi'&&riftRoomMaintenance&&S.mode==='roomPrep')$('moveCount').textContent=`선행 수 ${riftPrepLeadMovesUsed}/${S.level}`;
+  return result;
 };
 
