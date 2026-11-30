@@ -1118,6 +1118,7 @@ let riftTutorialWasStartScreen = false;
 
 function startTutorial() {
   riftTutorialWasStartScreen = document.body.classList.contains('start-screen');
+  S = initialState();S.board = makeBoard();freshOffers();recordPosition();S.mode = 'tutorial';render();
   document.body.classList.remove('start-screen');
   riftTutorialIndex = 0;
   $('modalHost').innerHTML = '<div class="tutorial-shade" id="tutorialShade"></div><div class="tutorial-focus" id="tutorialFocus"></div><section class="tutorial-card" id="tutorialCard" role="dialog" aria-modal="true" aria-live="polite"><div class="eyebrow" id="tutorialLabel"></div><h2 id="tutorialTitle"></h2><p id="tutorialText"></p><div class="tutorial-count" id="tutorialCount"></div><div class="tutorial-actions"><button type="button" class="btn ghost" id="tutorialExit">나가기</button><button type="button" class="btn" id="tutorialPrevious">이전</button><button type="button" class="btn primary" id="tutorialNext">다음</button></div></section>';
@@ -1163,6 +1164,7 @@ function riftRenderTutorialStep() {
 function endTutorial() {
   riftTutorialIndex = -1;
   $('modalHost').innerHTML = '';
+  S.mode = 'menu';S.selected = null;S.legal = [];renderClockDisplay();
   if (riftTutorialWasStartScreen) { document.body.classList.add('start-screen');showStartMenu(); }
 }
 
