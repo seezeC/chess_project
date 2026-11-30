@@ -743,7 +743,7 @@ document.addEventListener('pointermove',event=>{
   if(event.buttons||activeDrag||S.gameMode!=='multi'||S.mode!=='roomBattle'){riftHideAbilityTooltip();return}
   const square=event.target.closest('#board .sq');if(!square){riftHideAbilityTooltip();return}
   const pos=squareIndex(square.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x];
-  if(!piece||piece.color===S.playerColor||piece.star!==3||!piece.ability||piece.id===riftHoverBlockedUnitId){riftHideAbilityTooltip();return}
+  if(!piece||piece.color===S.playerColor||piece.star!==3||!piece.ability||piece.ability==='stealth'||piece.id===riftHoverBlockedUnitId){riftHideAbilityTooltip();return}
   if(riftTooltipUnitId!==piece.id||riftAbilityTooltip.hidden)riftShowAbilityTooltip(piece,event);
   else{const left=Math.min(event.clientX+14,window.innerWidth-riftAbilityTooltip.offsetWidth-12),top=Math.min(event.clientY+14,window.innerHeight-riftAbilityTooltip.offsetHeight-12);riftAbilityTooltip.style.left=`${Math.max(12,left)}px`;riftAbilityTooltip.style.top=`${Math.max(12,top)}px`}
 });
@@ -1000,5 +1000,25 @@ const riftRoomMessageBeforeForfeitUi=handleRoomMessage;
 handleRoomMessage=function(message){
   const result=riftRoomMessageBeforeForfeitUi(message);
   if(message?.type==='start'&&S.gameMode==='multi'&&S.mode==='roomBattle'){S.statusText='';render()}
+  return result;
+};
+
+/* A stealth bishop stays in the authoritative position, but is omitted from
+   the opposing player's board view until the game ends. */
+const riftRenderBoardBeforeStealthView = renderBoard;
+renderBoard = function (...args) {
+  const result = riftRenderBoardBeforeStealthView(...args);
+  if (!['battle','roomBattle'].includes(S.mode) || !['single','multi'].includes(S.gameMode)) return result;
+  const viewerColor = S.playerColor;
+  for (const cell of $('board').children) {
+    const square = squareIndex(cell.getAttribute('aria-label'));
+    const piece = S.board?.[square.y]?.[square.x];
+    const concealed = piece?.kind === 'b' && piece.ability === 'stealth' && piece.color !== viewerColor;
+    cell.classList.toggle('stealth-concealed', !!concealed);
+    if (concealed) {
+      cell.classList.remove('last','selected','legal','capture');
+      cell.replaceChildren();
+    }
+  }
   return result;
 };
