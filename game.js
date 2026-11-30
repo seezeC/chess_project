@@ -6,7 +6,7 @@ const BUY_PRICE={p:2,n:5,b:5,r:8,q:12,k:10};
 const ABILITY_COST={p:2,n:4,b:4,r:5,q:7,k:5};
 const ABILITY_OPTIONS={
  p:[['charge','돌격대장','앞이 비어 있으면 시작 위치와 관계없이 두 칸 전진할 수 있습니다.'],['claw','집게발','폰 바로 앞의 적도 잡을 수 있습니다.']],
- b:[['billiard','당구','가장자리 칸에 도착하면 같은 차례에 한 번 더 움직이거나 잡을 수 있습니다.'],['stealth','은신비숍','엔진의 수읽기에서 기물의 종류와 성급을 숨깁니다.']],
+ b:[['billiard','당구','가장자리 칸에 도착하면 같은 차례에 한 번 더 움직이거나 잡을 수 있습니다.'],['stealth','은신비숍','상대방 화면에서 이 비숍의 모습과 성급 표시를 숨깁니다.']],
  n:[['backstep','뒤로 가는 나이트','뒤쪽으로 이동해 적을 잡으면 같은 차례에 한 번 더 움직입니다.'],['unicorn','유니콘','한 번 움직이는 대신 나이트와 자기 킹의 위치를 바꿀 수 있습니다.']],
  r:[['fortify','요새화','룩이 모서리에 있으면 직선으로 보이는 첫 적을 제자리에서 공격합니다.'],['cannon','포 행마법','룩의 일반 이동에 더해, 기물 하나를 넘어서 그 뒤의 빈칸으로 이동하거나 적을 잡습니다.']],
  q:[['assassin','암살자','킹만 이 퀸을 잡을 수 있고, 이 퀸은 적 킹만 공격할 수 있습니다.'],['abduct','납치','퀸이 움직이지 않고 사정거리 안의 기물을 사정거리 내 빈칸으로 옮깁니다.']],
@@ -109,7 +109,7 @@ function applyMove(board,m){let b=cloneBoard(board),p=b[m.fy][m.fx],target=b[m.t
 function legalMoves(b,color,onlyId=null){let out=[];for(let y=0;y<8;y++)for(let x=0;x<8;x++){let p=b[y][x];if(!p||p.color!==color||(onlyId&&p.id!==onlyId))continue;for(const m of pseudo(b,x,y)){let n=applyMove(b,m);if(!inCheck(n,color))out.push(m)}}return out}
 
 function staticEval(b){let score=0;for(let y=0;y<8;y++)for(let x=0;x<8;x++){let p=b[y][x];if(!p)continue;let v=p.kind==='decoy'?2.5:unitValue(p.kind)+(p.star-1)*.7+(p.ability?.35:0);if(p.hp<p.maxHp)v*=.6;let center=(3.5-Math.abs(3.5-x))+(3.5-Math.abs(3.5-y));v+=p.kind==='p'?center*.035:center*.015;if(p.kind==='k'&&p.isRoyal&&y<2)v+=.15;if(p.kind==='k'&&p.isRoyal&&p.immobilized>0)v-=p.immobilized*.8;score+=p.color==='w'?v:-v}if(findKing(b,'b')&&inCheck(b,'b'))score+=.3;if(findKing(b,'w')&&inCheck(b,'w'))score-=.3;return score}
-function observerBoard(board,observer){let b=cloneBoard(board);for(let y=0;y<8;y++)for(let x=0;x<8;x++){let p=b[y][x];if(p&&p.color!==observer&&p.ability==='stealth')b[y][x]={...p,kind:'unknown',star:1,hp:1,maxHp:1,ability:null,isRoyal:false}}return b}
+function observerBoard(board){return cloneBoard(board)}
 function scoreAfterWhiteMove(m){let after=applyMove(S.board,m),score=staticEval(after),replies=legalMoves(after,'b');if(replies.length){let worst=Infinity;for(const r of replies)worst=Math.min(worst,staticEval(applyMove(after,r)));score=worst}return score}
 function qualityFor(regret){if(regret<=.05)return['최선 수',2,'good'];if(regret<=.35)return['탁월 수',1,'good'];if(regret<=.9)return['좋은 수',1,'good'];if(regret<=1.7)return['준수한 수',0,'neutral'];if(regret<=3)return['부정확',0,'bad'];if(regret<=5)return['실수',-1,'bad'];return['블런더',-2,'bad']}
 function classifyMove(m,moves){let actual=scoreAfterWhiteMove(m),best=Math.max(...moves.map(scoreAfterWhiteMove)),regret=Math.max(0,best-actual);return{actual,best,regret,judgement:qualityFor(regret)}}
