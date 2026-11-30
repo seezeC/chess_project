@@ -191,13 +191,13 @@ function showSingleDifficulty(){
  $('backModeButton').onclick=showStartMenu;
 }
 function showRoomLobby(){
- $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">ONLINE MATCH</div><h2>멀티 플레이</h2><p>방을 만들거나, 상대가 만든 방에 참가하세요.</p><button class="btn primary full" id="createRoomButton">방 생성</button><button class="btn full" id="openJoinRoomButton">방 참가</button><button class="btn ghost full" id="backMenuButton">뒤로</button></div></div>`;
+ $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">ONLINE MATCH</div><h2>멀티 플레이</h2><p>방을 만들거나, 상대가 만든 방에 참가하세요.</p><button class="btn primary full" id="createRoomButton">방 생성</button><button class="btn full" id="openJoinRoomButton">방 참가</button><button type="button" class="modal-close" id="backMenuButton" aria-label="모드 선택으로 돌아가기">×</button></div></div>`;
  $('createRoomButton').onclick=()=>connectRoom('create');
  $('openJoinRoomButton').onclick=showJoinRoomForm;
  $('backMenuButton').onclick=showStartMenu;
 }
 function showJoinRoomForm(){
- $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">JOIN ROOM</div><h2>방 번호 입력</h2><p>방장이 알려준 6자리 숫자 코드를 입력하세요.</p><div class="room-join"><input id="roomNumberInput" inputmode="numeric" maxlength="6" placeholder="예: 482731" aria-label="6자리 방 번호"><button class="btn primary" id="joinRoomButton">입장</button></div><button class="btn ghost full" id="backLobbyButton">뒤로</button></div></div>`;
+ $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">JOIN ROOM</div><h2>방 번호 입력</h2><p>방장이 알려준 6자리 숫자 코드를 입력하세요.</p><div class="room-join"><input id="roomNumberInput" inputmode="numeric" maxlength="6" placeholder="예: 482731" aria-label="6자리 방 번호"><button class="btn primary" id="joinRoomButton">입장</button></div><button type="button" class="modal-close" id="backLobbyButton" aria-label="방 생성 또는 참가 선택으로 돌아가기">×</button></div></div>`;
  $('joinRoomButton').onclick=()=>connectRoom('join',$('roomNumberInput').value.trim());
  $('roomNumberInput').onkeydown=event=>{if(event.key==='Enter')connectRoom('join',$('roomNumberInput').value.trim())};
  $('backLobbyButton').onclick=showRoomLobby;
@@ -209,8 +209,8 @@ function connectRoom(action,code=''){
  let endpoint=`${location.protocol==='https:'?'wss':'ws'}://${location.host||'localhost:4174'}/ws`;
  try{roomSocket=new WebSocket(endpoint)}catch{toast('방 서버에 연결할 수 없습니다.');return}
  const ws=roomSocket;
- $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">CONNECTING</div><h2>${action==='create'?'방을 만들고 있어요':'방에 입장하고 있어요'}</h2><p>잠시만 기다려 주세요.</p><button class="btn ghost full" id="cancelConnectButton">취소</button></div></div>`;
- $('cancelConnectButton').onclick=()=>{ws.onclose=null;ws.close();if(roomSocket===ws)roomSocket=null;action==='join'?showJoinRoomForm():showRoomLobby()};
+ $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">CONNECTING</div><h2>${action==='create'?'방을 만들고 있어요':'방에 입장하고 있어요'}</h2><p>잠시만 기다려 주세요.</p><button type="button" class="modal-close" id="cancelConnectButton" aria-label="방 생성 또는 참가 선택으로 돌아가기">×</button></div></div>`;
+ $('cancelConnectButton').onclick=()=>{ws.onclose=null;ws.close();if(roomSocket===ws)roomSocket=null;showRoomLobby()};
  ws.onopen=()=>ws.send(JSON.stringify({type:action,code}));
  ws.onmessage=event=>{let message;try{message=JSON.parse(event.data)}catch{return}handleRoomMessage(message)};
  ws.onerror=()=>toast('서버 연결 실패');
@@ -229,7 +229,7 @@ function handleRoomMessage(message){
  if(message.type==='peer-left'){S.roomPeerConnected=false;S.roomPeerReady=false;if(S.mode==='roomBattle'){finishRoomGame(S.playerColor,'상대가 방을 나갔습니다.')}else{S.statusText='상대와 연결이 끊겼습니다.';render()}return}
  if(message.type==='start'){
   if(!setupRoomPosition('standard','standard')){S.mode='roomPrep';S.roomSelfReady=false;S.roomPeerReady=false;S.roomOwnFormation='standard';S.formation='standard';S.board=standardOpeningBoard();S.statusText='표준 포지션을 불러오지 못했습니다. 방을 다시 시작해 주세요.';roomSend({type:'unready'});toast('표준 포지션을 불러오지 못했습니다.');render();return}
-  S.statusText='표준 체스 대국이 시작됐습니다.';render();toast('표준 체스 대국 시작');return;
+  S.statusText='오프닝 게임을 시작했습니다.';render();showRoundAnnouncement(S.round);return;
  }
  if(message.type==='move'){applyRoomMove(message.move,message.side,false)}
  if(message.type==='end'){finishRoomGame(message.outcome,message.reason||'서버가 대국을 종료했습니다.');return}
@@ -657,7 +657,7 @@ handleRoomMessage=function(message){const before=S.mode;handleRoomMessageBeforeC
 function singleWhiteFirstSide(){return S.playerColor==='b'?'b':'w'}
 function singleDisplayedSideToMove(){return S.playerColor==='b'?(S.side==='w'?'b':'w'):S.side}
 
-openNextRound=function(){if(S.mode!=='prep')return;if(S.pendingAbilityUnits.length){toast('★3 특수 능력을 먼저 선택하세요.');return}if(!hasFieldKing()){S.statusText='라운드를 시작하려면 내 킹 1개를 필드에 배치해야 합니다.';toast('킹을 필드에 배치해야 라운드를 시작할 수 있습니다.');render();return}if(fieldCost()>fieldCap()){toast('필드 코스트를 한도 안으로 맞춰주세요.');return}if(S.round>=4)return;let collisions=mergeSealedPrepBoards();S.round++;S.stageMoves=0;S.roundEarned=0;S.finish=null;S.mode='battle';S.side=singleWhiteFirstSide();S.preMovesRemaining=0;S.botPreMovesRemaining=0;S.prepMoveUndo=[];S.prepLastMover=null;S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];S.statusText=collisions?`${collisions}개 준비 수가 같은 칸을 선택해 엔진 수를 원래 칸으로 돌렸습니다.`:'';S.lastMove=null;S.halfmoveClock=0;S.positionCounts={};recordPosition();refreshEval();if(finishByRules()){render();return}render();toast(`${PHASES[S.round-1]} 시작 · 백 선공`);playChessComSound('start');if(S.side==='b')setTimeout(botTurn,220)};
+openNextRound=function(){if(S.mode!=='prep')return;if(S.pendingAbilityUnits.length){toast('★3 특수 능력을 먼저 선택하세요.');return}if(!hasFieldKing()){S.statusText='라운드를 시작하려면 내 킹 1개를 필드에 배치해야 합니다.';toast('킹을 필드에 배치해야 라운드를 시작할 수 있습니다.');render();return}if(fieldCost()>fieldCap()){toast('필드 코스트를 한도 안으로 맞춰주세요.');return}if(S.round>=4)return;let collisions=mergeSealedPrepBoards();S.round++;S.stageMoves=0;S.roundEarned=0;S.finish=null;S.mode='battle';S.side=singleWhiteFirstSide();S.preMovesRemaining=0;S.botPreMovesRemaining=0;S.prepMoveUndo=[];S.prepLastMover=null;S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];S.statusText=collisions?`${collisions}개 준비 수가 같은 칸을 선택해 엔진 수를 원래 칸으로 돌렸습니다.`:'';S.lastMove=null;S.halfmoveClock=0;S.positionCounts={};recordPosition();refreshEval();if(finishByRules()){render();return}render();showRoundAnnouncement(S.round);playChessComSound('start');if(S.side==='b')setTimeout(botTurn,220)};
 newGame=function(difficulty='normal'){newGameBeforeWhiteFirst(difficulty);if(S.gameMode!=='single')return;S.side=singleWhiteFirstSide();S.positionCounts={};recordPosition();render();playChessComSound('start');if(S.side==='b')setTimeout(botTurn,220)};
 const renderWithWhiteFirstLabel=render;
 render=function(){renderWithWhiteFirstLabel();if(S.gameMode!=='single'||S.mode!=='battle')return;const side=singleDisplayedSideToMove();$('turnTag').textContent=`${side==='w'?'WHITE':'BLACK'} TO MOVE`;$('turnTag').title=side===S.playerColor?'내 차례':'엔진 차례'};
