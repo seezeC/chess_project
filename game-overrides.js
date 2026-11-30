@@ -909,7 +909,6 @@ const riftRenderBeforeRoundProgress=render;
 render=function(...args){const result=riftRenderBeforeRoundProgress(...args);riftUpdateRoundProgress();return result};
 riftUpdateRoundProgress();
 
-
 // Black multiplayer prep uses a white-oriented private board internally, so
 // keep that normalized board upright and draw the player's pieces in black.
 const riftRenderBeforeBlackRoomPrepView=render;
@@ -968,7 +967,7 @@ let riftRoundAnnouncementTimer=null;
 function showRoundAnnouncement(round){
   const panel=$('roundAnnouncement'),text=$('roundAnnouncementText');if(!panel||!text)return;
   const phase=({1:'오프닝',2:'미들',3:'라스트',4:'엔딩'})[round]||'게임';
-  text.textContent=phase+' 게임 시작';panel.hidden=false;panel.classList.remove('show');
+  text.textContent=`${phase} 게임 시작`;panel.hidden=false;panel.classList.remove('show');
   void panel.offsetWidth;panel.classList.add('show');
   if(riftRoundAnnouncementTimer)clearTimeout(riftRoundAnnouncementTimer);
   riftRoundAnnouncementTimer=window.setTimeout(()=>{panel.hidden=true;panel.classList.remove('show')},1700);
@@ -1063,3 +1062,107 @@ renderLog = function (...args) {
   try { return riftRenderLogBeforeStealthFilter(...args); }
   finally { S.log = fullLog; }
 };
+
+const RIFT_GLOSSARY_KINDS = ['p','n','b','r','q','k'];
+let riftGlossaryPreviousNodes = [];
+let riftGlossaryWasStartScreen = false;
+
+function riftRenderGlossaryCategory(kind) {
+  const host = $('glossaryEntries');
+  const options = ABILITY_OPTIONS[kind] || [];
+  host.innerHTML = options.map(([, name, description]) =>
+    `<article class="glossary-entry"><h3>${name}</h3><p>${description}</p></article>`
+  ).join('') || '<p class="hint">아직 등록된 특성이 없습니다.</p>';
+  $('glossaryTabs').querySelectorAll('[data-kind]').forEach(button => {
+    button.classList.toggle('active', button.dataset.kind === kind);
+    button.setAttribute('aria-selected', button.dataset.kind === kind ? 'true' : 'false');
+  });
+}
+
+function openGlossary() {
+  const host = $('modalHost');
+  riftGlossaryPreviousNodes = [...host.childNodes];
+  riftGlossaryWasStartScreen = document.body.classList.contains('start-screen');
+  const tabs = RIFT_GLOSSARY_KINDS.map(kind =>
+    `<button type="button" class="glossary-tab" role="tab" data-kind="${kind}" aria-selected="false">${ICON_WHITE[kind]} ${NAME[kind]}</button>`
+  ).join('');
+  host.innerHTML = `<div class="overlay"><section class="modal glossary-modal" role="dialog" aria-modal="true" aria-labelledby="glossaryTitle"><button type="button" class="modal-close" id="closeGlossaryButton" aria-label="사전 닫기">×</button><div class="eyebrow">PIECE ENCYCLOPEDIA</div><h2 id="glossaryTitle">3성 특성 사전</h2><p class="glossary-intro">기물을 ★3으로 합성하면 특성 하나를 선택할 수 있어요. 기물 종류를 눌러 특성과 효과를 확인하세요.</p><div class="glossary-tabs" id="glossaryTabs" role="tablist" aria-label="기물 종류">${tabs}</div><div id="glossaryEntries" class="glossary-entry-list" role="tabpanel"></div><button type="button" class="btn full" id="closeGlossaryFooter">닫기</button></section></div>`;
+  $('closeGlossaryButton').onclick = closeGlossary;
+  $('closeGlossaryFooter').onclick = closeGlossary;
+  $('glossaryTabs').querySelectorAll('[data-kind]').forEach(button => {
+    button.onclick = () => riftRenderGlossaryCategory(button.dataset.kind);
+  });
+  riftRenderGlossaryCategory('p');
+}
+
+function closeGlossary() {
+  const host = $('modalHost');
+  host.replaceChildren(...riftGlossaryPreviousNodes);
+  riftGlossaryPreviousNodes = [];
+  if (riftGlossaryWasStartScreen) showStartMenu();
+}
+
+const RIFT_TUTORIAL_STEPS = [
+  { selector:'#board', label:'기본 규칙', title:'체스판에서 대국해요', text:'기물은 체스의 기본 행마법으로 움직입니다. 상대 킹이 체크메이트되면 그 라운드는 즉시 끝나요. 기물은 잡히면 사라지고, 성급이 오른 기물은 목숨이 더 많습니다.' },
+  { selector:'#phasePill', label:'라운드 흐름', title:'네 단계로 이어집니다', text:'Opening은 8수, Mid는 14수, Last는 20수를 두면 정비로 넘어갑니다. End는 승부가 날 때까지 진행해요. 대국은 최대 5분, 정비는 최대 2분입니다.' },
+  { selector:'.economy', label:'레벨과 골드', title:'레벨로 더 큰 군대를 꾸려요', text:'레벨이 오르면 필드 코스트 한도와 정비 때 둘 수 있는 선행 수가 늘어요. 기물 비용이 한도를 넘으면 배치할 수 없습니다. 남은 골드는 10골드마다 이자 1골드, 최대 5골드를 받아요.' },
+  { selector:'#offers', label:'상점', title:'필요한 기물을 영입해요', text:'상점은 네 칸입니다. 기물을 사면 그 칸은 비고, 리롤하거나 다음 정비가 시작될 때 새로 채워집니다. 구매한 기물은 대기석에 들어옵니다.' },
+  { selector:'#benchSection', label:'대기석', title:'대기석에서 합성하고 배치해요', text:'같은 종류와 성급의 기물 3개가 대기석에 모이면 ★2로 자동 합성됩니다. ★2 두 개는 ★3이 되고 특성을 고릅니다. 기물을 대기석에서 보드로 드래그해 배치할 수 있어요.' },
+  { selector:'#levelNote', label:'정비', title:'다음 라운드를 준비해요', text:'정비 중 기본 기물은 허용된 시작 칸 사이에서 무료로 옮길 수 있어요. 그 밖의 합법 수는 레벨만큼만 둘 수 있습니다. 폰은 같은 열에 겹치지 않게 배치하고, 초기화하면 정비를 시작한 위치로 돌아갑니다.' },
+  { selector:'#board', label:'조작', title:'클릭하거나 드래그하세요', text:'기물을 한 번 눌러 선택하고, 한 번 더 눌러 선택을 해제할 수 있어요. 기물을 끌면 가능한 칸이 표시되고, 그 칸에 놓으면 이동합니다. 대기석 기물도 보드로 끌어 배치할 수 있습니다.' },
+  { selector:'.log-panel', label:'기록과 승패', title:'기록은 언제든, 평가는 대국 뒤에', text:'수 기록은 진행 중에도 볼 수 있고, 수 평가와 엔진 평가는 게임이 끝난 뒤 복기에서 열립니다. 체크메이트나 시간 초과로 승패가 정해지며, 상대가 나가면 기권승으로 처리됩니다.' },
+  { selector:'#glossaryButton', label:'특성 사전', title:'특성은 사전에서 다시 볼 수 있어요', text:'화면 위쪽 책 아이콘을 눌러 언제든 기물별 ★3 특성을 확인하세요. 이제 메뉴로 돌아가 원하는 모드로 시작해 보세요.' }
+];
+let riftTutorialIndex = -1;
+let riftTutorialWasStartScreen = false;
+
+function startTutorial() {
+  riftTutorialWasStartScreen = document.body.classList.contains('start-screen');
+  document.body.classList.remove('start-screen');
+  riftTutorialIndex = 0;
+  $('modalHost').innerHTML = '<div class="tutorial-shade" id="tutorialShade"></div><div class="tutorial-focus" id="tutorialFocus"></div><section class="tutorial-card" id="tutorialCard" role="dialog" aria-modal="true" aria-live="polite"><div class="eyebrow" id="tutorialLabel"></div><h2 id="tutorialTitle"></h2><p id="tutorialText"></p><div class="tutorial-count" id="tutorialCount"></div><div class="tutorial-actions"><button type="button" class="btn ghost" id="tutorialExit">나가기</button><button type="button" class="btn" id="tutorialPrevious">이전</button><button type="button" class="btn primary" id="tutorialNext">다음</button></div></section>';
+  $('tutorialExit').onclick = endTutorial;
+  $('tutorialPrevious').onclick = () => { if (riftTutorialIndex > 0) { riftTutorialIndex--; riftRenderTutorialStep(); } };
+  $('tutorialNext').onclick = () => {
+    if (riftTutorialIndex + 1 >= RIFT_TUTORIAL_STEPS.length) endTutorial();
+    else { riftTutorialIndex++; riftRenderTutorialStep(); }
+  };
+  riftRenderTutorialStep();
+}
+
+function riftRenderTutorialStep() {
+  const step = RIFT_TUTORIAL_STEPS[riftTutorialIndex];
+  if (!step) return;
+  const target = document.querySelector(step.selector);
+  target?.scrollIntoView({ behavior:'auto', block:'center', inline:'center' });
+  $('tutorialLabel').textContent = step.label;
+  $('tutorialTitle').textContent = step.title;
+  $('tutorialText').textContent = step.text;
+  $('tutorialCount').textContent = `${riftTutorialIndex + 1} / ${RIFT_TUTORIAL_STEPS.length}`;
+  $('tutorialPrevious').disabled = riftTutorialIndex === 0;
+  $('tutorialNext').textContent = riftTutorialIndex + 1 === RIFT_TUTORIAL_STEPS.length ? '메뉴로' : '다음';
+  const rect = target?.getBoundingClientRect();
+  const shade = $('tutorialShade'), focus = $('tutorialFocus'), card = $('tutorialCard');
+  if (!rect || rect.width < 1 || rect.height < 1) {
+    shade.style.setProperty('--spot-x','50%');shade.style.setProperty('--spot-y','45%');
+    shade.style.setProperty('--spot-rx','150px');shade.style.setProperty('--spot-ry','90px');
+    focus.style.display='none';
+  } else {
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    shade.style.setProperty('--spot-x',`${x}px`);shade.style.setProperty('--spot-y',`${y}px`);
+    shade.style.setProperty('--spot-rx',`${Math.min(innerWidth/2,rect.width/2+22)}px`);
+    shade.style.setProperty('--spot-ry',`${Math.min(innerHeight/2,rect.height/2+20)}px`);
+    focus.style.display='block';focus.style.left=`${rect.left-7}px`;focus.style.top=`${rect.top-7}px`;
+    focus.style.width=`${rect.width+14}px`;focus.style.height=`${rect.height+14}px`;
+  }
+  card.style.top='auto';card.style.bottom='auto';
+  if (rect && rect.top+rect.height/2 > innerHeight*.45) card.style.top=`max(12px, env(safe-area-inset-top))`;
+  else card.style.bottom=`max(12px, env(safe-area-inset-bottom))`;
+}
+
+function endTutorial() {
+  riftTutorialIndex = -1;
+  $('modalHost').innerHTML = '';
+  if (riftTutorialWasStartScreen) { document.body.classList.add('start-screen');showStartMenu(); }
+}
+
