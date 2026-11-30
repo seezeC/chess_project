@@ -1,0 +1,582 @@
+// Shared maintenance rules and multiplayer campaign flow.
+let riftPrepLeadMovesUsed = 0;
+let riftPrepStartUnits = null;
+let riftPrepStartLogLength = 0;
+let riftRoomMaintenance = false;
+let riftRoomBattleOpening = null;
+let riftRoomPrepDeadline = null;
+let riftRoomRoundEarned = 0;
+let riftRoomGoodStreak = 0;
+
+function riftCapturePrepStart() {
+  riftPrepStartUnits = new Map();
+  for (const piece of S.white.concat(S.black)) {
+    if (!piece?.alive) continue;
+    riftPrepStartUnits.set(piece.id, {
+      inField: !!piece.inField,
+      x: piece.inField ? piece.x : piece.home?.x ?? piece.x,
+      y: piece.inField ? piece.y : piece.home?.y ?? piece.y,
+      home: { ...(piece.home || { x: piece.x, y: piece.y }) }
+    });
+  }
+  riftPrepStartLogLength = S.log.length;
+  riftPrepLeadMovesUsed = 0;
+  S.preMovesRemaining = S.level;
+  S.prepMoveUndo = [];
+}
+
+function riftRebuildPrepBoard() {
+  const wasResetting = S.maintenanceReset;
+  S.maintenanceReset = true;
+  try { S.board = makeBoard(); }
+  finally { S.maintenanceReset = wasResetting; }
+  return S.board;
+}
+
+function riftCaptureRoomBattleOpening() {
+  riftRoomBattleOpening = new Map();
+  for (const piece of S.board?.flat() || []) if (piece) riftRoomBattleOpening.set(piece.id, { x: piece.x, y: piece.y });
+}
+
+const riftPreviousEndRound = endRound;
+endRound = function (...args) {
+  const result = riftPreviousEndRound(...args);
+  if ((S.gameMode === 'single' && S.mode === 'prep') || (S.gameMode === 'multi' && riftRoomMaintenance && S.mode === 'roomPrep')) riftCapturePrepStart();
+  return result;
+};
+
+function riftAutoFuse(triggerId) {
+  let trigger = S.white.find(piece => piece.id === triggerId && piece.alive && !piece.inField);
+  let changed = false, madeThreeStar = false;
+  if (!trigger) return false;
+  while (trigger.star < 3) {
+    const need = trigger.star === 1 ? 3 : 2;
+    const group = S.white.filter(piece => piece.alive && !piece.inField && piece.kind === trigger.kind && piece.star === trigger.star);
+    if (group.length < need) break;
+    const parts = [trigger, ...group.filter(piece => piece.id !== trigger.id).slice(0, need - 1)];
+    if (parts.length !== need) break;
+    const location = { ...(parts[0].home || { x: 0, y: 0 }) };
+    const nextStar = trigger.star + 1, royal = parts.some(piece => piece.isRoyal);
+    S.white = S.white.filter(piece => !parts.includes(piece));
+    trigger = unit(`wF${Math.random().toString(36).slice(2, 9)}`, 'w', parts[0].kind, location.x, location.y, {
+      star: nextStar, hp: nextStar === 3 ? 2 : nextStar, maxHp: nextStar === 3 ? 2 : nextStar,
+      isRoyal: royal, isCore: false, inField: false
+    });
+    S.white.push(trigger);
+    if (nextStar === 3) { S.pendingAbilityUnits.push(trigger.id);madeThreeStar = true; }
+    changed = true;
+  }
+  if (changed) toast(madeThreeStar ? '★3 완성 · 특수 능력을 선택하세요.' : '기물 성급이 자동 합성되었습니다.');
+  return changed;
+}
+autoFuse = riftAutoFuse;
+
+function riftLegalPrepMoves(unitId) {
+  const piece = S.board?.flat().find(candidate => candidate?.id === unitId);
+  if (!piece || piece.color !== 'w') return [];
+  return legalMoves(S.board, 'w', unitId).filter(move =>
+    prepTerritoryAllows('w', move.ty) && !S.board[move.ty][move.tx] && !move.ep && !move.kingSwap &&
+    !move.fortify && !move.abduct && !move.cannon
+  );
+}
+legalPrepMovesFrom = riftLegalPrepMoves;
+isFreeInitialPrepMove = () => false;
+prepMovesFrom = function (unitId) {
+  const chessMoves = S.preMovesRemaining > 0 ? riftLegalPrepMoves(unitId) : [];
+  return [...chessMoves, ...prepHomeMovesFor(unitId)];
+};
+prepRestrictedMovesFrom = function (unitId) { return prepHomeMovesFor(unitId); };
+
+executePrepMove = function (requestedMove) {
+  if (S.mode !== 'prep' || S.side !== 'w' || !requestedMove) return false;
+  const { fx, fy, tx, ty } = requestedMove;
+  if (!inside(fx, fy) || !inside(tx, ty) || (fx === tx && fy === ty)) return false;
+  const piece = S.board[fy]?.[fx];
+  if (!piece || piece.color !== 'w' || S.board[ty][tx]) return false;
+  const chessMove = riftLegalPrepMoves(piece.id).find(move => move.tx === tx && move.ty === ty);
+  const homeMove = !chessMove && prepHomeMovesFor(piece.id).find(move => move.tx === tx && move.ty === ty);
+  if (!chessMove && !homeMove) { toast('정비 수는 합법 행마 또는 빈 기본 시작 칸으로만 둘 수 있습니다.');return false; }
+  if (chessMove && S.preMovesRemaining <= 0) { toast('레벨의 선행 수를 모두 사용했습니다.');return false; }
+  if (chessMove && piece.kind === 'p' && (ty === 0 || ty === 7) && !PROMOTION_KINDS.includes(chessMove.promoteTo || chessMove.promotionKind)) {
+    showPromotionPicker(chessMove, piece);return false;
+  }
+  const changed = [piece];
+  if (chessMove?.castle) { const rook = S.board[fy][chessMove.castle === 'k' ? 7 : 0];if (rook) changed.push(rook); }
+  const record = prepMoveSnapshot(changed);
+  let description;
+  if (chessMove) {
+    description = moveLabel(chessMove, S.board);
+    S.board = applyMove(S.board, chessMove);
+    riftPrepLeadMovesUsed++;
+    S.preMovesRemaining = Math.max(0, S.level - riftPrepLeadMovesUsed);
+    S.prepLastMover = 'w';
+  } else {
+    S.board[fy][fx] = null;
+    piece.x = tx;piece.y = ty;piece.home = { x: tx, y: ty };piece.hasMoved = false;
+    S.board[ty][tx] = piece;S.formation = 'custom';
+    description = `${icon(piece.kind, 'w')} ${coord(fx, fy)}→${coord(tx, ty)} · 시작 칸 배치`;
+  }
+  S.prepMoveUndo.push(record);syncPrepHomes();S.selected = null;S.legal = [];
+  S.log.push({ round: S.round, turn: riftPrepLeadMovesUsed, move: description, color: 'w', quality: chessMove ? '정비 선행 수' : '시작 칸 배치', bad: false, score: staticEval(S.board), regret: null });
+  if (chessMove && S.gameMode === 'single') playHiddenBotPrepMoves(record);
+  S.statusText = chessMove ? `선행 수 ${S.preMovesRemaining}/${S.level}회 남음` : '기본 기물을 빈 시작 칸으로 옮겼습니다. 선행 수는 차감되지 않습니다.';
+  render();return true;
+};
+
+function resetPrepMoves() {
+  const inRoomPrep = S.gameMode === 'multi' && riftRoomMaintenance && S.mode === 'roomPrep';
+  if (!(S.mode === 'prep' && (S.gameMode === 'single' || S.gameMode === 'multi')) && !inRoomPrep) return;
+  if (inRoomPrep && S.roomSelfReady) { toast('준비를 제출한 뒤에는 상대가 준비할 때까지 수정할 수 없습니다.');return; }
+  if (!riftPrepStartUnits) { toast('정비 시작 위치를 찾지 못했습니다.');return; }
+  for (const piece of S.white.concat(S.black)) {
+    const saved = riftPrepStartUnits.get(piece.id);
+    if (saved && piece.alive) {
+      piece.inField = saved.inField;piece.x = saved.x;piece.y = saved.y;piece.home = { ...saved.home };
+      piece.hasMoved = false;piece.immobilized = 0;
+    } else if (piece.inField) piece.inField = false;
+  }
+  riftRebuildPrepBoard();S.board.ep = null;S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;
+  S.preMovesRemaining = S.level;S.prepLastMover = null;S.selected = null;S.legal = [];
+  S.log.length = riftPrepStartLogLength;S.lastMove = null;
+  S.statusText = '정비 시작 위치로 되돌렸습니다. 선행 수를 모두 돌려받았습니다.';
+  render();
+}
+
+const riftPreviousClickSquare = clickSquare;
+clickSquare = function (x, y) {
+  if (S.gameMode === 'multi' && riftRoomMaintenance && S.mode === 'roomPrep') {
+    if (S.roomSelfReady) { toast('준비 제출 후에는 배치를 바꿀 수 없습니다.');return; }
+    S.mode = 'prep';
+    try { return riftPreviousClickSquare(x, y); }
+    finally { S.mode = 'roomPrep';render(); }
+  }
+  return riftPreviousClickSquare(x, y);
+};
+
+function riftWithRoomPrep(action) {
+  if (!riftRoomMaintenance || S.mode !== 'roomPrep') return action();
+  if (S.roomSelfReady) { toast('준비 제출 후에는 상점을 변경할 수 없습니다.');return; }
+  S.mode = 'prep';
+  try { return action(); }
+  finally { S.mode = 'roomPrep';render(); }
+}
+for (const name of ['buyOffer', 'reroll', 'buyLevel', 'benchSelected', 'sellSelected', 'deploySelected', 'chooseAbility']) {
+  const before = window[name];
+  window[name] = function (...args) { return riftWithRoomPrep(() => before.apply(this, args)); };
+}
+const riftBuyLevelWithPrepMoves = buyLevel;
+buyLevel = function (...args) {
+  const before = S.level,result = riftBuyLevelWithPrepMoves(...args);
+  if (S.level > before && (S.mode === 'prep' || (S.gameMode === 'multi' && riftRoomMaintenance))) {
+    S.preMovesRemaining = Math.max(0, S.level - riftPrepLeadMovesUsed);
+    render();
+  }
+  return result;
+};
+
+function riftPrepPayload() {
+  const units = S.white.filter(piece => piece.alive).map(piece => ({
+    id: `${S.playerColor}_${piece.id}`,
+    kind: piece.kind,star: piece.star,hp: piece.hp,maxHp: piece.maxHp,ability: piece.ability || null,
+    isRoyal: !!piece.isRoyal,isCore: !!piece.isCore,inField: !!piece.inField,
+    x: piece.inField ? piece.x : 0,y: piece.inField ? piece.y : 0
+  }));
+  return { level: S.level,gold: S.gold,leadMovesUsed: riftPrepLeadMovesUsed,units };
+}
+
+function riftPrepareRoomRound(message) {
+  $('modalHost').innerHTML = '';
+  const own = S.playerColor === 'w' ? S.white : S.black;
+  const opening = riftRoomBattleOpening || new Map();
+  const local = own.filter(piece => piece.alive).map(piece => {
+    const saved = opening.get(piece.id);
+    if (saved) {
+      piece.x = saved.x;piece.y = S.playerColor === 'w' ? saved.y : 7 - saved.y;
+      piece.home = { x: piece.x, y: piece.y };piece.inField = true;
+    } else piece.inField = false;
+    piece.color = 'w';piece.hasMoved = false;piece.immobilized = 0;
+    return piece;
+  });
+  S.white = local;S.black = [];S.round = message.round;S.level = Math.min(6, Math.max(1, S.level));
+  const win = message.outcome === S.playerColor,draw = message.outcome === 'draw';
+  const base = ({ 1: 10, 2: 12, 3: 14 })[message.round] || 0;
+  const resultBonus = win ? message.round + 2 : draw ? 2 : 0;
+  const playEarned = riftRoomRoundEarned;
+  const streakBonus = Math.floor(riftRoomGoodStreak / 2);
+  const interest = Math.min(5, Math.floor(S.gold / 10));
+  const total = Math.max(0,base + playEarned + resultBonus + streakBonus) + interest;
+  S.gold += total;S.settlement = { base,playEarned,resultBonus,streakBonus,interest,total };
+  riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
+  S.finish = { outcome: draw ? 'draw' : win ? 'win' : 'loss',reason: message.reason || '라운드 종료' };
+  S.roundEarned = 0;S.stageMoves = 0;S.mode = 'roomPrep';riftRoomMaintenance = true;
+  S.roomSelfReady = false;S.roomPeerReady = false;S.roomPeerConnected = true;S.statusText = `정비 골드 +${total}G · 상대 정비는 비공개입니다.`;
+  S.selected = null;S.legal = [];S.preMovesRemaining = S.level;S.prepMoveUndo = [];S.prepLastMover = null;
+  S.pendingAbilityUnits = [];S.board = makeBoard();S.board.ep = null;S.lastMove = null;S.halfmoveClock = 0;
+  S.positionCounts = {};freshOffers();riftRoomBattleOpening = null;riftRoomPrepDeadline = Date.now() + 120000;
+  riftRebuildPrepBoard();
+  riftCapturePrepStart();render();
+}
+
+function riftDecodeRoomArmy(raw, color) {
+  return (raw?.units || []).map(saved => {
+    const x = saved.x,y = color === 'w' ? saved.y : 7 - saved.y;
+    return unit(saved.id,color,saved.kind,x,y,{
+      star: saved.star,hp: saved.hp,maxHp: saved.maxHp,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
+      inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y }
+    });
+  });
+}
+
+function riftLoadRoomBattle(message) {
+  const armies = message.armies || {};
+  S.white = riftDecodeRoomArmy(armies.w,'w');S.black = riftDecodeRoomArmy(armies.b,'b');
+  S.level = armies[S.playerColor]?.level || S.level;S.gold = armies[S.playerColor]?.gold ?? S.gold;
+  S.board = (message.board || []).map(row => row.map(piece => piece ? { ...piece,home: { ...(piece.home || { x: piece.x,y: piece.y }) } } : null));
+  S.board.ep = null;S.round = message.round;S.mode = 'roomBattle';riftRoomMaintenance = false;
+  S.roomSelfReady = false;S.roomPeerReady = false;S.stageMoves = 0;S.roundEarned = 0;S.finish = null;
+  S.preMovesRemaining = 0;S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;S.selected = null;S.legal = [];
+  S.side = 'w';S.pendingExtra = null;S.abilityMode = null;S.halfmoveClock = 0;S.positionCounts = {};
+  riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
+  recordPosition();riftCaptureRoomBattleOpening();resetRoundClocks(message.clocks);render();playChessComSound('start');
+  toast(`${PHASES[S.round - 1] || '라운드'} 시작 · 백 선공`);
+}
+
+const riftPreviousReadyRoom = readyRoom;
+readyRoom = function () {
+  if (!riftRoomMaintenance || S.mode !== 'roomPrep') return riftPreviousReadyRoom();
+  if (S.roomSelfReady) return;
+  if (!S.roomPeerConnected) { toast('상대가 연결될 때까지 기다려 주세요.');return; }
+  if (S.pendingAbilityUnits.length) { toast('★3 특수 능력을 먼저 선택하세요.');return; }
+  if (!hasFieldKing()) { toast('필드에 킹 1개를 배치해야 합니다.');return; }
+  if (fieldCost() > fieldCap()) { toast('필드 코스트 한도를 초과했습니다.');return; }
+  S.roomSelfReady = true;S.statusText = '정비를 제출했습니다. 상대 준비를 기다립니다.';
+  roomSend({ type: 'ready',setup: riftPrepPayload() });render();
+};
+
+const riftPreviousRoomMessage = handleRoomMessage;
+handleRoomMessage = function (message) {
+  if (message?.type === 'round-end') { riftPrepareRoomRound(message);return; }
+  if (message?.type === 'prep-error') { S.roomSelfReady = false;S.statusText = message.message || '배치를 다시 확인해 주세요.';render();toast(S.statusText);return; }
+  if (message?.type === 'start' && message.round > 1 && message.armies) { riftLoadRoomBattle(message);return; }
+  const result = riftPreviousRoomMessage(message);
+  if (message?.type === 'start' && S.gameMode === 'multi' && S.mode === 'roomBattle') {
+    S.round = 1;riftRoomMaintenance = false;riftCaptureRoomBattleOpening();
+  }
+  return result;
+};
+
+// Re-enable the normal shop renderer; it was suppressed by the piece-art hook.
+renderOffers = boardBeforeShopArtwork;
+
+const riftPreviousRender = render;
+render = function (...args) {
+  if (S.gameMode === 'multi' && riftRoomMaintenance && S.mode === 'roomPrep') {
+    const side = S.playerColor;S.mode = 'prep';S.playerColor = 'w';
+    try { riftPreviousRender(...args); }
+    finally { S.mode = 'roomPrep';S.playerColor = side; }
+    $('board').classList.toggle('black-view',side === 'b');$('board').closest('.board-wrap').classList.toggle('black-view',side === 'b');
+    document.body.classList.remove('room-mode');
+    $('phasePill').textContent = `${PHASES[S.round - 1]} 정비`;$('stageLabel').textContent = `ROOM ${S.roomCode} · ROUND ${S.round}`;
+    $('boardTitle').textContent = `${PHASES[S.round - 1]} 라운드 정비`;
+    $('boardSub').textContent = '상대의 구매·배치·진급·선행 수는 라운드 시작 때 공개됩니다.';
+    $('turnTag').textContent = S.roomSelfReady ? '준비 제출 완료' : '정비 중';
+    $('moveCount').textContent = `선행 수 ${S.preMovesRemaining} / ${S.level}`;
+    $('roundGold').textContent = `${S.settlement?.total || 0}G 정산`;
+    $('levelNote').textContent = `필드 ${fieldCost()} / ${fieldCap()} · 배치 ${deploymentRows()}행 · 행마 선행 수 ${S.preMovesRemaining}/${S.level}`;
+    const currentLevelPrice = levelPrice(S.level);
+    $('levelBtn').innerHTML = `레벨업 <span class="cost">${currentLevelPrice}G</span>`;$('levelBtn').disabled = S.roomSelfReady || S.level >= 6 || S.gold < currentLevelPrice;
+    $('rerollBtn').disabled = S.roomSelfReady || S.gold < 2;
+    $('benchBtn').disabled = S.roomSelfReady || $('benchBtn').disabled;$('sellBtn').disabled = S.roomSelfReady || $('sellBtn').disabled;
+    for (const offer of $('offers').querySelectorAll('button')) offer.disabled ||= S.roomSelfReady;
+    $('startBtn').style.display = 'inline-block';$('startBtn').textContent = S.roomSelfReady ? '상대 준비 대기 중' : '정비 완료 · 다음 라운드 →';
+    $('startBtn').disabled = S.roomSelfReady || !hasFieldKing() || fieldCost() > fieldCap() || S.pendingAbilityUnits.length > 0;
+    $('statusLine').textContent = S.statusText || '기물을 영입하고 배치한 뒤 정비 완료를 누르세요.';
+    $('levelBtn').onclick = buyLevel;$('rerollBtn').onclick = reroll;$('benchBtn').onclick = benchSelected;$('sellBtn').onclick = sellSelected;$('startBtn').onclick = readyRoom;
+    $('undoPrepMoveBtn').textContent = '정비 초기화';$('undoPrepMoveBtn').style.display = 'inline-block';$('undoPrepMoveBtn').disabled = !S.prepMoveUndo.length;$('undoPrepMoveBtn').onclick = resetPrepMoves;
+    return;
+  }
+  const result = riftPreviousRender(...args);
+  if (S.mode === 'prep' && S.gameMode === 'single') {
+    $('levelBtn').onclick = buyLevel;$('rerollBtn').onclick = reroll;$('benchBtn').onclick = benchSelected;$('sellBtn').onclick = sellSelected;$('startBtn').onclick = openNextRound;
+    $('undoPrepMoveBtn').textContent = '정비 초기화';$('undoPrepMoveBtn').style.display = 'inline-block';
+    $('undoPrepMoveBtn').disabled = !S.prepMoveUndo.length;$('undoPrepMoveBtn').onclick = resetPrepMoves;
+    $('moveCount').textContent = `${S.stageMoves} / ${Number.isFinite(currentStageLimit()) ? currentStageLimit() : '∞'}`;
+    $('levelNote').textContent = `필드 ${fieldCost()} / ${fieldCap()} · 선행 수 ${S.preMovesRemaining}/${S.level}`;
+  }
+  if (S.gameMode === 'multi' && S.mode === 'roomBattle') {
+    $('phasePill').textContent = `${PHASES[S.round - 1]} 라운드`;$('stageLabel').textContent = `ROOM ${S.roomCode} · ROUND ${S.round}`;
+    $('boardTitle').textContent = `${PHASES[S.round - 1]} · 레벨 ${S.level}`;
+    $('boardSub').textContent = `표준 체스 행마 · ${S.side === 'w' ? '백' : '흑'} 차례 · 라운드 제한 5분`;
+    $('roundGold').textContent = `수 보상 +${riftRoomRoundEarned}G`;
+  }
+  return result;
+};
+
+const riftPreviousRenderBoard = renderBoard;
+renderBoard = function (...args) {
+  const result = riftPreviousRenderBoard(...args);
+  if (S.mode === 'prep' && S.selected && typeof S.selected === 'string') {
+    const piece = S.board?.flat().find(candidate => candidate?.id === S.selected);
+    if (piece?.inField) for (const move of prepMovesFrom(piece.id)) {
+      $('board').querySelector(`[aria-label="${coord(move.tx, move.ty)}"]`)?.classList.add('legal');
+    }
+  }
+  return result;
+};
+
+const riftPreviousRoomPrepAction = clickSquare;
+// The maintenance board is an isolated local view in each room client.
+const riftPreviousRoomPrepMoveSelected = moveSelected;
+moveSelected = function (move) {
+  if (S.gameMode === 'multi' && riftRoomMaintenance && S.mode === 'roomPrep') {
+    S.mode = 'prep';
+    try { return riftPreviousRoomPrepMoveSelected(move); }
+    finally { S.mode = 'roomPrep';render(); }
+  }
+  return riftPreviousRoomPrepMoveSelected(move);
+};
+
+const riftPreviousBenchSelected = benchSelected;
+benchSelected = function (...args) {
+  const piece = S.white.find(candidate => candidate.id === S.selected);
+  const wasField = !!piece?.alive && !!piece.inField;
+  const id = piece?.id;
+  const result = riftPreviousBenchSelected.apply(this,args);
+  if (wasField && (!S.white.some(candidate => candidate.id === id && candidate.alive && candidate.inField))) {
+    S.prepMoveUndo.push({ maintenanceBench: true });
+    render();
+  }
+  return result;
+};
+
+setInterval(() => {
+  if (!riftRoomMaintenance || S.mode !== 'roomPrep' || S.roomSelfReady || !riftRoomPrepDeadline || Date.now() < riftRoomPrepDeadline) return;
+  S.mode = 'prep';
+  try {
+    if (!hasFieldKing()) ensureTimedPrepStart();
+    S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;S.preMovesRemaining = S.level;
+  } finally { S.mode = 'roomPrep'; }
+  riftRoomPrepDeadline = null;readyRoom();
+}, 500);
+
+const riftPreviousEnterRoom = enterRoom;
+enterRoom = function (...args) {
+  riftRoomMaintenance = false;riftRoomBattleOpening = null;riftPrepStartUnits = null;riftPrepLeadMovesUsed = 0;riftRoomPrepDeadline = null;
+  riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
+  const result = riftPreviousEnterRoom(...args);
+  S.round = 1;S.level = 1;S.gold = 5;S.offerSeed = Math.floor(Math.random() * 233280);
+  return result;
+};
+
+render();
+
+playHiddenBotPrepMoves = function () {
+  if (S.gameMode !== 'single' || S.mode !== 'prep') return 0;
+  if (!S.botPrepBoard) S.botPrepBoard = cloneBoard(S.board || makeBoard());
+  const visibleBoard = S.board;let moved = 0;
+  S.board = cloneBoard(S.botPrepBoard);
+  try {
+    while (S.botPreMovesRemaining > 0) {
+      const moves = legalMoves(S.board,'b').filter(move => prepTerritoryAllows('b',move.ty) &&
+        !S.board[move.ty][move.tx] && !move.ep && !move.castle && !move.kingSwap && !move.fortify && !move.abduct && !move.cannon);
+      if (!moves.length) break;
+      const move = chooseBotMove(moves),piece = S.board[move.fy][move.fx];
+      const label = moveLabel(move,S.board),reward = botMoveReward(moves,move);
+      S.board = applyMove(S.board,move);S.botPreMovesRemaining--;moved++;
+      S.botRoundEarned += reward;
+      S.log.push({ round:S.round,turn:moved,move:label,color:'b',quality:'엔진 준비 수',bad:false,score:staticEval(S.board),regret:null,prepHidden:true });
+    }
+    S.botPrepBoard = cloneBoard(S.board);
+  } finally { S.board = visibleBoard; }
+  return moved;
+};
+
+function riftRoomExtraType(piece, move, captured) {
+  if (!piece || !move) return null;
+  if (piece.kind === 'b' && piece.ability === 'billiard' && (move.tx === 0 || move.tx === 7 || move.ty === 0 || move.ty === 7)) return 'billiard';
+  if (piece.kind === 'n' && piece.ability === 'backstep' && captured && (piece.color === 'w' ? move.ty < move.fy : move.ty > move.fy)) return 'backstep';
+  return null;
+}
+
+const riftOriginalRoomEndCheck = checkRoomEnd;
+checkRoomEnd = function (...args) {
+  if (S.riftSuppressRoomEnd) return false;
+  return riftOriginalRoomEndCheck(...args);
+};
+
+const riftOriginalApplyRoomMove = applyRoomMove;
+applyRoomMove = function (move, side, send) {
+  if (S.gameMode !== 'multi' || S.mode !== 'roomBattle') return riftOriginalApplyRoomMove(move, side, send);
+  const pieceBefore = S.board?.[move.fy]?.[move.fx];
+  const targetBefore = move.ep ? S.board?.[move.fy]?.[move.tx] : S.board?.[move.ty]?.[move.tx];
+  const legal = legalMoves(S.board,side).find(candidate => candidate.fx===move.fx&&candidate.fy===move.fy&&candidate.tx===move.tx&&candidate.ty===move.ty);
+  const predicted = riftRoomExtraType(pieceBefore,legal,!!targetBefore&&(targetBefore.hp||1)<=1);
+  const predictedHasFollowup = predicted && legalMoves(applyMove(S.board,legal),side,pieceBefore.id).length>0;
+  const wasExtra = !!S.pendingExtra,incomingExtra = !!S.riftIncomingExtra;
+  const willExtra = !wasExtra && (incomingExtra || (!!send && !!predictedHasFollowup));
+  const beforeStage = S.stageMoves;
+  S.riftSuppressRoomEnd = !!willExtra;
+  let result;
+  try { result = riftOriginalApplyRoomMove(move,side,send); }
+  finally { S.riftSuppressRoomEnd = false; }
+  if (willExtra && S.mode === 'roomBattle') {
+    const moved = S.board.flat().find(candidate => candidate?.id===pieceBefore?.id);
+    const type = predicted || 'billiard';
+    S.side=side;S.pendingExtra={id:pieceBefore.id,type};S.selected=moved?{x:moved.x,y:moved.y}:null;
+    S.legal=moved?legalMoves(S.board,side,moved.id):[];S.stageMoves=beforeStage;
+    S.statusText=type==='backstep'?'후방 포획 · 같은 나이트로 한 번 더 움직이세요.':'가장자리 도착 · 같은 비숍으로 한 번 더 움직이세요.';
+    S.clockActiveSide=side;S.clockTurnStartedAt=Date.now();
+  } else {
+    S.pendingExtra=null;
+  }
+  render();return result;
+};
+
+const riftPreviousBattleClick = clickSquare;
+clickSquare = function (x,y) {
+  if (S.gameMode==='multi'&&S.mode==='roomBattle'&&S.pendingExtra) {
+    const target=S.board[y]?.[x],selected=S.selected&&typeof S.selected==='object'?S.board[S.selected.y]?.[S.selected.x]:null;
+    if (selected?.id===S.pendingExtra.id) {
+      const move=S.legal.find(candidate=>candidate.tx===x&&candidate.ty===y);
+      if (move) { moveSelected(move);return; }
+    }
+    if (target?.id===S.pendingExtra.id) { S.selected={x,y};S.legal=legalMoves(S.board,S.playerColor,target.id);render();return; }
+    toast('추가 이동은 같은 기물로 해야 합니다.');return;
+  }
+  return riftPreviousBattleClick(x,y);
+};
+
+const riftPreviousMessageForExtra = handleRoomMessage;
+handleRoomMessage = function (message) {
+  if (message?.type==='move') S.riftIncomingExtra=!!message.extra;
+  try { return riftPreviousMessageForExtra(message); }
+  finally { S.riftIncomingExtra=false; }
+};
+
+// Multiplayer move quality pays out the same gold as the single-player
+// campaign. Only the local player's own moves are added to their wallet.
+const riftApplyRoomMoveBeforeIncome = applyRoomMove;
+applyRoomMove = function (move,side,send) {
+  if (S.gameMode !== 'multi' || S.mode !== 'roomBattle') return riftApplyRoomMoveBeforeIncome(move,side,send);
+  const legal = legalMoves(S.board,side).find(candidate=>candidate.fx===move.fx&&candidate.fy===move.fy&&candidate.tx===move.tx&&candidate.ty===move.ty);
+  const analysis = legal ? classifyRoomMove(legal,side) : null,logLength = S.log.length;
+  const result = riftApplyRoomMoveBeforeIncome(move,side,send);
+  if (analysis && S.log.length > logLength && side === S.playerColor) {
+    const [,pay,kind] = qualityFor(analysis.regret);
+    riftRoomRoundEarned += pay;riftRoomGoodStreak = kind === 'good' ? riftRoomGoodStreak + 1 : 0;
+  }
+  if (S.mode === 'roomBattle' && S.pendingExtra == null) {
+    const king = findKing(S.board,side)?.p;
+    if (king?.immobilized > 0) { king.immobilized--;const roster=(side==='w'?S.white:S.black).find(piece=>piece.id===king.id);if(roster)roster.immobilized=king.immobilized; }
+  }
+  return result;
+};
+
+const riftRoomEndCheckBeforeAuthority = checkRoomEnd;
+checkRoomEnd = function (...args) {
+  if (S.gameMode === 'multi' && S.mode === 'roomBattle') return false;
+  return riftRoomEndCheckBeforeAuthority(...args);
+};
+
+const riftInCheckBeforeShield = inCheck;
+inCheck = function (board,color) {
+  const king = findKing(board,color);
+  if (king?.p && king.p.hp > 1) return false;
+  return riftInCheckBeforeShield(board,color);
+};
+
+const riftLegalMovesBeforeFreeze = legalMoves;
+legalMoves = function (board,color,unitId) {
+  return riftLegalMovesBeforeFreeze(board,color,unitId).filter(move=>{
+    const piece = board[move.fy]?.[move.fx];
+    return !(piece?.kind==='k' && piece.immobilized>0);
+  });
+};
+
+const riftApplyLiveMoveBeforeDecoy = applyLiveMove;
+applyLiveMove = function (move) {
+  const target = move.ep ? S.board?.[move.fy]?.[move.tx] : S.board?.[move.ty]?.[move.tx];
+  const result = riftApplyLiveMoveBeforeDecoy(move);
+  if (S.gameMode==='multi' && S.mode==='roomBattle' && target?.kind==='decoy' && (target.hp||1)<=1) {
+    const king = findKing(S.board,target.color)?.p;
+    if (king?.ability==='schrodinger') { king.immobilized=2;const roster=(target.color==='w'?S.white:S.black).find(piece=>piece.id===king.id);if(roster)roster.immobilized=2; }
+  }
+  return result;
+};
+
+function riftApplyRoomAbility(message) {
+  const { side,action,x,y,targetX,targetY,toX,toY,decoyId } = message;
+  const board = S.board,source = board?.[y]?.[x];
+  if (!source || source.color !== side) return;
+  if (action === 'summon') {
+    for (const row of board) for (let col=0;col<8;col++) if (row[col]?.color===side&&row[col]?.kind==='decoy') row[col]=null;
+    board[targetY][targetX]=unit(decoyId||`decoy_${Math.random().toString(36).slice(2,10)}`,side,'decoy',targetX,targetY,{star:1,hp:1,maxHp:1,isRoyal:false,isCore:false,inField:true,hasMoved:true});
+  } else if (action === 'abduct') {
+    const piece=board[targetY]?.[targetX];if(!piece||!board[toY]||board[toY][toX])return;
+    board[targetY][targetX]=null;piece.x=toX;piece.y=toY;piece.hasMoved=true;board[toY][toX]=piece;writeBack(board);
+  }
+  board.ep=null;S.halfmoveClock=0;S.lastMove={fx:x,fy:y,tx:action==='abduct'?toX:targetX,ty:action==='abduct'?toY:targetY};
+  S.log.push({round:S.round,turn:S.stageMoves+1,move:action==='summon'?`♔ 분신 소환 ${coord(targetX,targetY)}`:`♛ 납치 ${coord(targetX,targetY)}→${coord(toX,toY)}`,color:side,quality:'특수 능력',bad:false,score:staticEval(board),regret:0});
+  S.stageMoves += side==='b'?1:0;S.side=side==='w'?'b':'w';S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];
+  if (message.clocks) resetRoundClocks(message.clocks);
+  recordPosition();S.statusText=side===S.playerColor?'특수 능력을 사용했습니다.':'상대가 특수 능력을 사용했습니다.';render();
+}
+
+const riftRoomMessageBeforeAbility = handleRoomMessage;
+handleRoomMessage = function (message) {
+  if (message?.type==='ability'&&S.gameMode==='multi'&&S.mode==='roomBattle') { riftApplyRoomAbility(message);return; }
+  return riftRoomMessageBeforeAbility(message);
+};
+
+const riftRenderAbilityBeforeRoomAbility = renderAbilityAction;
+renderAbilityAction = function () {
+  if (S.gameMode!=='multi'||S.mode!=='roomBattle'||S.side!==S.playerColor||!S.selected||typeof S.selected!=='object') return riftRenderAbilityBeforeRoomAbility();
+  const piece=S.board?.[S.selected.y]?.[S.selected.x],button=$('abilityActionBtn');
+  if (!piece||!((piece.kind==='k'&&piece.ability==='schrodinger')||(piece.kind==='q'&&piece.ability==='abduct'))) { button.style.display='none';return; }
+  button.style.display='inline-block';button.textContent=S.abilityMode?'능력 취소':piece.kind==='k'?'분신 소환':'납치 능력';button.onclick=S.abilityMode?cancelAbility:beginAbility;
+};
+
+const riftBeginAbilityBeforeRoomAbility = beginAbility;
+beginAbility = function () {
+  if (S.gameMode!=='multi'||S.mode!=='roomBattle') return riftBeginAbilityBeforeRoomAbility();
+  if (S.side!==S.playerColor||!S.selected||typeof S.selected!=='object') return;
+  const piece=S.board[S.selected.y]?.[S.selected.x];
+  if (piece?.kind==='k'&&piece.ability==='schrodinger') {
+    if (inCheck(S.board,piece.color)) { toast('체크 중에는 분신을 소환할 수 없습니다.');return; }
+    S.abilityMode={type:'roomSummon',kingId:piece.id};S.legal=[];
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)if((dx||dy)&&inside(piece.x+dx,piece.y+dy)&&(!S.board[piece.y+dy][piece.x+dx]||(S.board[piece.y+dy][piece.x+dx].kind==='decoy'&&S.board[piece.y+dy][piece.x+dx].color===piece.color)))S.legal.push({tx:piece.x+dx,ty:piece.y+dy});
+    S.statusText='킹 주변의 빈칸을 눌러 분신을 소환하세요.';render();return;
+  }
+  if (piece?.kind==='q'&&piece.ability==='abduct') {
+    S.abilityMode={type:'roomAbductPick',queenId:piece.id};S.legal=queenRaySquares(S.board,piece.x,piece.y,false).filter(square=>square.p&&square.p.kind!=='k'&&square.p.kind!=='decoy').map(square=>({tx:square.x,ty:square.y}));
+    S.statusText='퀸 사정거리 안의 기물을 선택하세요.';render();
+  }
+};
+
+function riftQueenAbductTargets(queen,target) {
+  const open=cloneBoard(S.board);open[target.y][target.x]=null;
+  return queenRaySquares(open,queen.x,queen.y,true).filter(square=>square.x!==target.x||square.y!==target.y);
+}
+
+function riftHandleRoomAbilitySquare(x,y) {
+  const mode=S.abilityMode;
+  if(mode?.type==='roomSummon'){
+    if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;const king=S.board.flat().find(piece=>piece?.id===mode.kingId);if(!king)return;
+    roomSend({type:'ability',action:'summon',x:king.x,y:king.y,targetX:x,targetY:y});S.abilityMode=null;S.legal=[];S.selected=null;S.statusText='분신 소환을 확인하고 있습니다.';render();return;
+  }
+  if(mode?.type==='roomAbductPick'){
+    const target=S.board[y]?.[x],queen=S.board.flat().find(piece=>piece?.id===mode.queenId);if(!target||!queen||!S.legal.some(move=>move.tx===x&&move.ty===y))return;
+    S.abilityMode={type:'roomAbductPlace',queenId:queen.id,targetX:x,targetY:y};S.legal=riftQueenAbductTargets(queen,target).map(square=>({tx:square.x,ty:square.y}));S.statusText='선택한 기물을 퀸 사정거리 안 빈칸으로 옮기세요.';render();return;
+  }
+  if(mode?.type==='roomAbductPlace'){
+    if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;const queen=S.board.flat().find(piece=>piece?.id===mode.queenId);if(!queen)return;
+    roomSend({type:'ability',action:'abduct',x:queen.x,y:queen.y,targetX:mode.targetX,targetY:mode.targetY,toX:x,toY:y});S.abilityMode=null;S.legal=[];S.selected=null;S.statusText='납치 이동을 확인하고 있습니다.';render();
+  }
+}
+
+const riftRoomClickBeforeAbility = clickSquare;
+clickSquare = function (x,y) {
+  if(S.gameMode==='multi'&&S.mode==='roomBattle'&&S.abilityMode?.type?.startsWith('room')){riftHandleRoomAbilitySquare(x,y);return;}
+  return riftRoomClickBeforeAbility(x,y);
+};
+
