@@ -181,9 +181,11 @@ function toast(msg){let el=$('toast');el.textContent=msg;el.classList.add('show'
 
 function showStartMenu(){
  document.body.classList.add('start-screen');
- $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">RIFT CHESS</div><h2>게임 모드 선택</h2><p>싱글 플레이 또는 방 번호로 상대와 대국하는 멀티 플레이를 선택하세요.</p><button class="btn primary full" id="singleModeButton">싱글 플레이</button><button class="btn full" id="roomModeButton">멀티 플레이</button></div></div>`;
+ $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">RIFT CHESS</div><h2>게임 모드 선택</h2><p>대국, 튜토리얼, 기물 특성 사전을 선택하세요.</p><button class="btn primary full" id="singleModeButton">싱글 플레이</button><button class="btn full" id="roomModeButton">멀티 플레이</button><button class="btn full" id="tutorialModeButton">튜토리얼</button><button class="btn full" id="glossaryModeButton">사전</button></div></div>`;
  $('singleModeButton').onclick=showSingleDifficulty;
  $('roomModeButton').onclick=showRoomLobby;
+ $('tutorialModeButton').onclick=()=>startTutorial();
+ $('glossaryModeButton').onclick=()=>openGlossary();
 }
 function showSingleDifficulty(){
  $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">SINGLE PLAYER</div><h2>엔진 난이도</h2><p>엔진 Elo는 난이도별 추정치이며, 진영은 백 또는 흑 중 무작위로 배정됩니다.</p><label class="menu-label" for="difficultySelect">난이도를 선택하세요</label><select class="menu-select" id="difficultySelect"><option value="easy">쉬움 · 약 500 Elo</option><option value="normal" selected>보통 · 약 1200 Elo</option><option value="hard">어려움 · 약 2000 Elo</option></select><button class="btn primary full" id="startSingleButton">게임 시작</button><button class="btn ghost full" id="backModeButton">뒤로</button></div></div>`;
