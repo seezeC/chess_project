@@ -430,14 +430,28 @@ function detachPeer(peer) {
   if (count > 0) ipConnections.set(peer.ip, count); else ipConnections.delete(peer.ip);
   const room = peer.room;
   if (!room) return;
+  const leavingSide = peer.side,wasOwner = room.owner === peer;
+  const matchInProgress = room.phase === 'battle' || room.phase === 'prep';
+  const abandonedLobby = room.phase === 'lobby' && wasOwner;
   peer.room = null;
-  const wasOwner = room.owner === peer;
-  if (room.players.get(peer.side) === peer) room.players.delete(peer.side);
-  room.ready = { w: false, b: false };room.started = false;room.game = null;room.round = 1;room.phase = 'lobby';room.preps = null;room.lastActivity = Date.now();
-  sendRoom(room, { type: 'peer-left' });
-  if (room.players.size === 0) rooms.delete(room.code);
-  else if (wasOwner) room.owner = null;
+  if (room.players.get(leavingSide) === peer) room.players.delete(leavingSide);
   peer.side = null;
+  room.lastActivity = Date.now();
+  if (matchInProgress) {
+    if (room.game) room.game.finished = true;
+    room.started = false;room.phase = 'finished';room.ready = { w: false, b: false };room.preps = null;
+    sendRoom(room, { type: 'end', outcome: opposite(leavingSide), reason: '상대 기권승', ...(room.game ? { clocks: { ...room.game.clocks } } : {}) });
+    rooms.delete(room.code);
+  } else if (abandonedLobby) {
+    room.phase = 'closed';room.owner = null;
+    sendRoom(room, { type: 'room-closed' });
+    rooms.delete(room.code);
+  } else {
+    room.ready = { w: false, b: false };room.started = false;room.game = null;room.round = 1;room.phase = 'lobby';room.preps = null;
+    sendRoom(room, { type: 'peer-left' });
+  }
+  if (room.players.size === 0) rooms.delete(room.code);
+  else if (wasOwner && !matchInProgress && !abandonedLobby) room.owner = null;
 }
 
 function sendError(peer, message) { send(peer, { type: 'error', message }); }
