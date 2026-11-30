@@ -78,13 +78,24 @@ function riftLegalPrepMoves(unitId) {
   if (!piece || piece.color !== 'w') return [];
   return legalMoves(S.board, 'w', unitId).filter(move =>
     prepTerritoryAllows('w', move.ty) && !S.board[move.ty][move.tx] && !move.ep && !move.kingSwap &&
-    !move.fortify && !move.abduct && !move.cannon
+    !move.fortify && !move.abduct && !move.cannon && !riftPrepWouldDoublePawn(piece, move.tx)
   );
 }
 legalPrepMovesFrom = riftLegalPrepMoves;
-isFreeInitialPrepMove = () => false;
+function isFreeInitialPrepMove(piece, move) {
+  return !!piece?.isCore && ['p','r','b','n'].includes(piece.kind) && isCoreHomeSquare(piece, move.fx, move.fy);
+}
+function riftPrepWouldDoublePawn(piece, targetFile) {
+  return piece?.kind === 'p' && S.white.some(other => other.alive && other.inField && other.id !== piece.id && other.kind === 'p' && other.x === targetFile);
+}
+const riftPrepHomeMovesBeforePawnRule = prepHomeMovesFor;
+prepHomeMovesFor = function (unitId) {
+  const piece = S.board?.flat().find(candidate => candidate?.id === unitId);
+  return riftPrepHomeMovesBeforePawnRule(unitId).filter(move => !riftPrepWouldDoublePawn(piece, move.tx));
+};
 prepMovesFrom = function (unitId) {
-  const chessMoves = S.preMovesRemaining > 0 ? riftLegalPrepMoves(unitId) : [];
+  const piece = S.board?.flat().find(candidate => candidate?.id === unitId);
+  const chessMoves = riftLegalPrepMoves(unitId).filter(move => isFreeInitialPrepMove(piece, move) || S.preMovesRemaining > 0);
   return [...chessMoves, ...prepHomeMovesFor(unitId)];
 };
 prepRestrictedMovesFrom = function (unitId) { return prepHomeMovesFor(unitId); };
@@ -96,9 +107,10 @@ executePrepMove = function (requestedMove) {
   const piece = S.board[fy]?.[fx];
   if (!piece || piece.color !== 'w' || S.board[ty][tx]) return false;
   const chessMove = riftLegalPrepMoves(piece.id).find(move => move.tx === tx && move.ty === ty);
+  const freeInitialMove = !!chessMove && isFreeInitialPrepMove(piece, chessMove);
   const homeMove = !chessMove && prepHomeMovesFor(piece.id).find(move => move.tx === tx && move.ty === ty);
   if (!chessMove && !homeMove) { toast('정비 수는 합법 행마 또는 빈 기본 시작 칸으로만 둘 수 있습니다.');return false; }
-  if (chessMove && S.preMovesRemaining <= 0) { toast('레벨의 선행 수를 모두 사용했습니다.');return false; }
+  if (chessMove && !freeInitialMove && S.preMovesRemaining <= 0) { toast('레벨의 선행 수를 모두 사용했습니다.');return false; }
   if (chessMove && piece.kind === 'p' && (ty === 0 || ty === 7) && !PROMOTION_KINDS.includes(chessMove.promoteTo || chessMove.promotionKind)) {
     showPromotionPicker(chessMove, piece);return false;
   }
@@ -109,7 +121,7 @@ executePrepMove = function (requestedMove) {
   if (chessMove) {
     description = moveLabel(chessMove, S.board);
     S.board = applyMove(S.board, chessMove);
-    riftPrepLeadMovesUsed++;
+    if (!freeInitialMove) riftPrepLeadMovesUsed++;
     S.preMovesRemaining = Math.max(0, S.level - riftPrepLeadMovesUsed);
     S.prepLastMover = 'w';
   } else {
@@ -119,9 +131,9 @@ executePrepMove = function (requestedMove) {
     description = `${icon(piece.kind, 'w')} ${coord(fx, fy)}→${coord(tx, ty)} · 시작 칸 배치`;
   }
   S.prepMoveUndo.push(record);syncPrepHomes();S.selected = null;S.legal = [];
-  S.log.push({ round: S.round, turn: riftPrepLeadMovesUsed, move: description, color: 'w', quality: chessMove ? '정비 선행 수' : '시작 칸 배치', bad: false, score: staticEval(S.board), regret: null });
+  S.log.push({ round: S.round, turn: riftPrepLeadMovesUsed, move: description, color: 'w', quality: chessMove ? (freeInitialMove ? '초기 칸 무료 수' : '정비 선행 수') : '시작 칸 배치', bad: false, score: staticEval(S.board), regret: null });
   if (chessMove && S.gameMode === 'single') playHiddenBotPrepMoves(record);
-  S.statusText = chessMove ? `선행 수 ${S.preMovesRemaining}/${S.level}회 남음` : '기본 기물을 빈 시작 칸으로 옮겼습니다. 선행 수는 차감되지 않습니다.';
+  S.statusText = chessMove ? (freeInitialMove ? '기본 시작 칸의 합법 이동은 무료입니다.' : `선행 수 ${S.preMovesRemaining}/${S.level}회 남음`) : '기본 기물을 빈 시작 칸으로 옮겼습니다. 선행 수는 차감되지 않습니다.';
   render();return true;
 };
 
@@ -139,7 +151,7 @@ function resetPrepMoves() {
   }
   riftRebuildPrepBoard();S.board.ep = null;S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;
   S.preMovesRemaining = S.level;S.prepLastMover = null;S.selected = null;S.legal = [];
-  S.log.length = riftPrepStartLogLength;S.lastMove = null;
+  S.log.splice(riftPrepStartLogLength);S.lastMove = null;
   S.statusText = '정비 시작 위치로 되돌렸습니다. 선행 수를 모두 돌려받았습니다.';
   render();
 }
@@ -178,7 +190,7 @@ buyLevel = function (...args) {
 
 function riftPrepPayload() {
   const units = S.white.filter(piece => piece.alive).map(piece => ({
-    id: `${S.playerColor}_${piece.id}`,
+    id: `${S.playerColor}_${String(piece.id).replace(/^(?:[wb]_)+/, '')}`,
     kind: piece.kind,star: piece.star,hp: piece.hp,maxHp: piece.maxHp,ability: piece.ability || null,
     isRoyal: !!piece.isRoyal,isCore: !!piece.isCore,inField: !!piece.inField,
     x: piece.inField ? piece.x : 0,y: piece.inField ? piece.y : 0
@@ -196,6 +208,9 @@ function riftPrepareRoomRound(message) {
       piece.x = saved.x;piece.y = S.playerColor === 'w' ? saved.y : 7 - saved.y;
       piece.home = { x: piece.x, y: piece.y };piece.inField = true;
     } else piece.inField = false;
+    // Black's original army is marked non-core for bot bookkeeping. Restore
+    // core identity when that army becomes the private maintenance army.
+    piece.isCore = /^(?:[wb]_)*[wb](?:P[0-7]|B[0-7])$/.test(piece.id);
     piece.color = 'w';piece.hasMoved = false;piece.immobilized = 0;
     return piece;
   });
@@ -735,7 +750,7 @@ function riftRestoreRoomPrepStart(){
     else if(piece.inField)piece.inField=false;
   }
   riftRebuildPrepBoard();S.board.ep=null;S.lastMove=null;S.selected=null;S.legal=[];
-  S.log.length=riftPrepStartLogLength;S.prepMoveUndo=[];riftPrepLeadMovesUsed=0;S.preMovesRemaining=S.level;S.prepLastMover=null;
+  S.log.splice(riftPrepStartLogLength);renderLog();S.prepMoveUndo=[];riftPrepLeadMovesUsed=0;S.preMovesRemaining=S.level;S.prepLastMover=null;
   return true;
 }
 
@@ -861,4 +876,23 @@ toast=function(message){
   if(warning){riftPlayRejectedActionBeep();return}
   return riftToastBeforeRejectedBeeps(message);
 };
+
+function riftUpdateRoundProgress(){
+  const bar=$('roundProgress'),fill=$('roundProgressFill'),label=$('roundProgressLabel'),value=$('roundProgressValue');
+  if(!bar||!fill||!label||!value)return;
+  const active=(S.gameMode==='single'&&S.mode==='battle')||(S.gameMode==='multi'&&S.mode==='roomBattle');
+  const limit=currentStageLimit();
+  if(!active||!Number.isFinite(limit)||document.body.classList.contains('start-screen')){bar.hidden=true;return}
+  let progress=S.stageMoves;
+  if(S.gameMode==='single'&&S.side==='b'&&!S.pendingExtra)progress-=0.5;
+  if(S.gameMode==='multi'&&S.side==='b'&&!S.pendingExtra)progress+=0.5;
+  progress=Math.max(0,Math.min(limit,progress));
+  const shown=Number(progress.toFixed(1)),percent=Math.round(shown/limit*100);
+  const phase=PHASES[S.round-1]||'라운드';
+  bar.hidden=false;bar.setAttribute('aria-valuenow',String(percent));bar.setAttribute('aria-valuetext',`${phase} ${shown} / ${limit}수`);
+  label.textContent=`${phase} 진행`;value.textContent=`${shown} / ${limit}수`;fill.style.width=`${percent}%`;
+}
+const riftRenderBeforeRoundProgress=render;
+render=function(...args){const result=riftRenderBeforeRoundProgress(...args);riftUpdateRoundProgress();return result};
+riftUpdateRoundProgress();
 
