@@ -687,3 +687,114 @@ renderRevealedOpponentRoster=function(){renderOpponentRosterBeforePlayerPerspect
 const moveLabelBeforePlayerPerspective=moveLabel;
 moveLabel=function(move,before){const label=moveLabelBeforePlayerPerspective(move,before);if(S.gameMode!=='single'||S.playerColor!=='b')return label;const colors={'♔':'♚','♕':'♛','♖':'♜','♗':'♝','♘':'♞','♙':'♟','♚':'♔','♛':'♕','♜':'♖','♝':'♗','♞':'♘','♟':'♙'};return label.replace(/[♔♕♖♗♘♙♚♛♜♝♞♟]/g,glyph=>colors[glyph])};
 
+const ROUND_CLOCK_MS=5*60*1000,PREP_CLOCK_MS=2*60*1000,PROMOTION_KINDS=['q','r','n','b'];
+function normalizedClocks(source){return{w:Number.isFinite(source?.w)?Math.max(0,source.w):ROUND_CLOCK_MS,b:Number.isFinite(source?.b)?Math.max(0,source.b):ROUND_CLOCK_MS}}
+function resetRoundClocks(source){S.clockRemaining=normalizedClocks(source);S.clockRound=S.round;S.clockActiveSide=['battle','roomBattle'].includes(S.mode)?S.side:null;S.clockTurnStartedAt=S.clockActiveSide?Date.now():null;S.prepStartedAt=null}
+function ensureActiveClock(now=Date.now()){
+  if(!['battle','roomBattle'].includes(S.mode))return;
+  if(!S.clockRemaining||S.clockRound!==S.round)resetRoundClocks();
+  if(S.clockActiveSide!==S.side||!Number.isFinite(S.clockTurnStartedAt)){S.clockActiveSide=S.side;S.clockTurnStartedAt=now}
+}
+function settledClockValue(side,now=Date.now()){
+  const stored=S.clockRemaining?.[side]??ROUND_CLOCK_MS;
+  return S.clockActiveSide===side&&Number.isFinite(S.clockTurnStartedAt)&&['battle','roomBattle'].includes(S.mode)?Math.max(0,stored-(now-S.clockTurnStartedAt)):Math.max(0,stored)
+}
+function expireSingleClock(side){
+  if(S.mode!=='battle'||S.gameMode!=='single')return;
+  S.clockRemaining[side]=0;S.clockActiveSide=null;S.clockTurnStartedAt=null;S.mode='finished';S.finish={outcome:side==='w'?'loss':'win',reason:'시간 초과'};S.selected=null;S.legal=[];S.pendingExtra=null;S.abilityMode=null;playChessComSound('end');showFinal();render();
+}
+function settleCurrentTurnClock(){
+  if(S.gameMode!=='single'||S.mode!=='battle')return true;
+  ensureActiveClock();const side=S.side,now=Date.now();S.clockRemaining[side]=settledClockValue(side,now);S.clockActiveSide=side;S.clockTurnStartedAt=now;
+  if(S.clockRemaining[side]<=0){expireSingleClock(side);return false}return true;
+}
+function clockText(ms){const seconds=Math.max(0,Math.ceil(ms/1000)),minutes=Math.floor(seconds/60),rest=seconds%60;return`${String(minutes).padStart(2,'0')}:${String(rest).padStart(2,'0')}`}
+function labelForClock(side){const color=S.gameMode==='single'?(side==='w'?S.playerColor:(S.playerColor==='w'?'b':'w')):side;return S.gameMode==='single'?`${side==='w'?'나':'엔진'} · ${color==='w'?'백':'흑'}`:(color==='w'?'백':'흑')}
+function renderClockDisplay(now=Date.now()){
+  const panel=$('clockPanel'),pair=$('battleClockPair'),prepCard=$('prepClockCard');if(!panel)return;
+  const active=['battle','roomBattle'].includes(S.mode),finished=S.mode==='finished'&&!!S.clockRemaining,prep=S.mode==='prep';panel.hidden=!(active||finished||prep)||document.body.classList.contains('start-screen');pair.hidden=!(active||finished);prepCard.hidden=!prep;
+  $('clockCaption').textContent=prep?'정비 제한 · 02:00 · 종료 시 자동 진행':'라운드 제한 · 각 진영 05:00';
+  if(active||finished){if(active)ensureActiveClock(now);for(const side of ['w','b']){const value=active?settledClockValue(side,now):(S.clockRemaining?.[side]??ROUND_CLOCK_MS),key=side==='w'?'white':'black',card=$(`${key}ClockCard`);$(`${key}ClockLabel`).textContent=labelForClock(side);$(`${key}ClockValue`).textContent=clockText(value);card.classList.toggle('active',active&&S.side===side);card.classList.toggle('low-time',value<=30000)}}
+  if(prep){if(!Number.isFinite(S.prepStartedAt))S.prepStartedAt=now;const value=Math.max(0,PREP_CLOCK_MS-(now-S.prepStartedAt));$('prepClockValue').textContent=clockText(value);prepCard.classList.toggle('low-time',value<=30000)}
+}
+function renderCostMeter(){const current=fieldCost(),maximum=fieldCap(),value=$('costValue'),bar=$('costBar');if(value)value.textContent=`${current} / ${maximum}`;if(bar)bar.style.width=`${Math.min(100,maximum?current/maximum*100:0)}%`;const top=$('fieldTop');if(top)top.textContent=`${current} / ${maximum}`}
+function autoAdvanceExpiredPrep(){
+  if(S.mode!=='prep')return;
+  for(const id of [...S.pendingAbilityUnits]){const piece=S.white.find(candidate=>candidate.id===id);const ability=piece&&ABILITY_OPTIONS[piece.kind]?.[0]?.[0];if(ability)chooseAbility(id,ability)}
+  S.prepStartedAt=null;openNextRound();
+  if(S.mode==='prep'){S.prepStartedAt=Date.now();S.statusText='정비 시간이 끝났습니다. 킹 배치와 코스트 조건을 맞추면 라운드를 시작할 수 있습니다.';render()}
+}
+function timerTick(){
+  const now=Date.now();
+  if(document.body.classList.contains('start-screen')){renderClockDisplay(now);return}
+  if(S.mode==='prep'){
+    if(!Number.isFinite(S.prepStartedAt))S.prepStartedAt=now;
+    if(now-S.prepStartedAt>=PREP_CLOCK_MS){autoAdvanceExpiredPrep();return}
+  }else if(S.mode==='battle'||S.mode==='roomBattle'){
+    ensureActiveClock(now);
+    if(S.gameMode==='single'&&settledClockValue(S.side,now)<=0){expireSingleClock(S.side);return}
+  }
+  renderClockDisplay(now);
+}
+
+const executePrepMoveBeforeActionLimit=executePrepMove;
+executePrepMove=function(move){
+  if(S.mode==='prep'&&S.prepMoveUndo.length>=S.level){toast(`레벨 ${S.level}의 정비 선행 이동 ${S.level}회를 모두 사용했습니다.`);return false}
+  return executePrepMoveBeforeActionLimit(move);
+};
+const renderBeforeActionLimit=render;
+render=function(){
+  renderBeforeActionLimit();renderCostMeter();renderClockDisplay();
+  if(S.mode==='prep'&&S.gameMode==='single')$('levelNote').textContent=`필드 ${fieldCap()} · 배치 ${deploymentRows()}행 · 선행 이동 ${Math.max(0,S.level-S.prepMoveUndo.length)}/${S.level} · 추가 이동권 ${S.preMovesRemaining}`;
+};
+const renderBoardBeforeActionLimit=renderBoard;
+renderBoard=function(){renderBoardBeforeActionLimit();if(S.mode==='prep'&&S.prepMoveUndo.length>=S.level)for(const cell of $('board').children)cell.classList.remove('legal','prep-cost','capture')};
+
+function showPromotionPicker(move,piece){
+  const color=piece.color,modal=$('modalHost');S.pendingPromotionMove={...move};
+  modal.innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">PAWN PROMOTION</div><h2>승급할 기물을 선택하세요</h2><p>폰이 상대 진영 끝칸에 도착했습니다.</p><div class="promotion-grid">${PROMOTION_KINDS.map(kind=>`<button class="promotion-choice" data-promotion="${kind}"><span class="piece ${color}">${icon(kind,color)}</span><span>${NAME[kind]}</span></button>`).join('')}</div><button class="btn full ghost promotion-cancel" id="cancelPromotion">취소</button></div></div>`;
+  modal.querySelectorAll('[data-promotion]').forEach(button=>button.addEventListener('click',()=>{const choice=button.dataset.promotion,pending=S.pendingPromotionMove;S.pendingPromotionMove=null;modal.innerHTML='';if(pending)moveSelected({...pending,promoteTo:choice})}));
+  $('cancelPromotion').onclick=()=>{S.pendingPromotionMove=null;modal.innerHTML='';S.selected=null;S.legal=[];render()};
+}
+const moveSelectedBeforePromotionClock=moveSelected;
+moveSelected=function(move){
+  const piece=S.board?.[move.fy]?.[move.fx],promotes=piece?.kind==='p'&&(move.ty===0||move.ty===7);
+  if(promotes&&!PROMOTION_KINDS.includes(move.promoteTo||move.promotionKind))return showPromotionPicker(move,piece);
+  if(S.gameMode==='single'&&S.mode==='battle'&&!settleCurrentTurnClock())return;
+  return moveSelectedBeforePromotionClock(move);
+};
+const applyMoveBeforePromotionChoice=applyMove;
+applyMove=function(board,move){const result=applyMoveBeforePromotionChoice(board,move),choice=move?.promoteTo||move?.promotionKind;if(choice&&PROMOTION_KINDS.includes(choice)){const promoted=result?.[move.ty]?.[move.tx];if(promoted&&promoted.kind==='q')promoted.kind=choice}return result};
+const applyLiveMoveBeforePromotionChoice=applyLiveMove;
+applyLiveMove=function(move){const promoted=S.pendingRoomPromotion;if(promoted&&PROMOTION_KINDS.includes(promoted))move={...move,promotionKind:promoted};return applyLiveMoveBeforePromotionChoice(move)};
+const applyRoomMoveBeforePromotionChoice=applyRoomMove;
+applyRoomMove=function(move,side,send){S.pendingRoomPromotion=move?.promoteTo||move?.promotion||null;try{return applyRoomMoveBeforePromotionChoice(move,side,send)}finally{S.pendingRoomPromotion=null}};
+const roomSendBeforePromotionChoice=roomSend;
+roomSend=function(message){if(message?.type==='move'&&S.pendingRoomPromotion&&PROMOTION_KINDS.includes(S.pendingRoomPromotion))message={...message,move:{...message.move,promotion:S.pendingRoomPromotion}};return roomSendBeforePromotionChoice(message)};
+const moveLabelBeforePromotionChoice=moveLabel;
+moveLabel=function(move,before){let label=moveLabelBeforePromotionChoice(move,before),choice=move?.promoteTo||move?.promotionKind||S.pendingRoomPromotion;if(choice&&PROMOTION_KINDS.includes(choice))label+=`=${NAME[choice]}`;return label};
+
+const handleRoomMessageBeforeClock=handleRoomMessage;
+handleRoomMessage=function(message){
+  if(message?.type==='clock-sync'){S.clockRemaining=normalizedClocks(message.clocks);S.clockRound=S.round;S.clockActiveSide=message.side;S.clockTurnStartedAt=Date.now();renderClockDisplay();return}
+  if(message?.type==='move'&&message.clocks)S.clockRemaining=normalizedClocks(message.clocks);
+  const normalized=message?.type==='end'&&['w','b'].includes(message.outcome)?{...message,outcome:message.outcome===S.playerColor?'win':'loss'}:message;
+  const before=S.mode;handleRoomMessageBeforeClock(normalized);
+  if(message?.type==='start'&&before==='roomPrep'&&S.mode==='roomBattle'){S.clockRemaining=normalizedClocks(message.clocks);S.clockRound=S.round;S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now()}
+  if(message?.type==='move'&&S.mode==='roomBattle'){S.clockRound=S.round;S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now()}
+  if(message?.type==='end'&&message.clocks)S.clockRemaining=normalizedClocks(message.clocks);
+  renderClockDisplay();
+};
+
+const newGameBeforeClock=newGame;
+newGame=function(...args){const result=newGameBeforeClock(...args);if(S.gameMode==='single'&&S.mode==='battle')resetRoundClocks();return result};
+const openNextRoundBeforeClock=openNextRound;
+openNextRound=function(...args){const before=S.mode,result=openNextRoundBeforeClock(...args);if(before==='prep'&&S.mode==='battle')resetRoundClocks();return result};
+const endRoundBeforePrepClock=endRound;
+endRound=function(...args){const before=S.mode,result=endRoundBeforePrepClock(...args);if(before==='battle'&&S.mode==='prep'){S.prepStartedAt=Date.now();renderClockDisplay()}else if(S.mode==='finished'){S.prepStartedAt=null;renderClockDisplay()}return result};
+const botTurnBeforeClock=botTurn;
+botTurn=function(...args){if(S.gameMode==='single'&&S.mode==='battle'&&S.side==='b'&&!settleCurrentTurnClock())return;return botTurnBeforeClock(...args)};
+const applyRoomMoveBeforeClock=applyRoomMove;
+applyRoomMove=function(move,side,send){const result=applyRoomMoveBeforeClock(move,side,send);if(S.mode==='roomBattle'){S.clockRound=S.round;S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now()}return result};
+setInterval(timerTick,250);
+timerTick();
