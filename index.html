@@ -40,6 +40,16 @@
 .sq.prep-cost{box-shadow:inset 0 0 0 3px #e2b65470}
 </style>
 <style>.unit-chip{touch-action:none}.unit-chip.drag-origin{opacity:.35}</style>
+<style>
+.eco-cost{grid-column:1/-1}.eco-cost strong{font-size:20px!important;color:var(--teal)}
+.clock-panel{margin:-2px 0 12px}.clock-panel[hidden],.clock-pair[hidden],.prep-clock-card[hidden]{display:none!important}.clock-caption{margin:0 0 6px;color:var(--muted);font:12px 'DM Mono',monospace;letter-spacing:.04em}
+.clock-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.clock-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border:1px solid #46554a;border-radius:10px;background:#111815;box-shadow:inset 0 0 0 1px #ffffff08}
+.clock-card span{font-size:15px;font-weight:700;color:#b8c5ba}.clock-card strong{font:700 clamp(25px,3.2vw,38px)/1 'DM Mono',monospace;letter-spacing:.04em;color:var(--text);font-variant-numeric:tabular-nums}
+.clock-card.active{border-color:var(--lime);background:#253126;box-shadow:0 0 0 2px #c4f27722}.clock-card.low-time strong{color:var(--red)}.prep-clock-card{background:#29241a;border-color:#846b39}.prep-clock-card strong{color:var(--gold)}
+.promotion-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.promotion-choice{display:grid;justify-items:center;gap:6px;min-height:96px;padding:11px 5px;background:#151b18;border:1px solid #46534a;border-radius:9px;font-weight:700}.promotion-choice:hover{border-color:var(--lime);background:#29332d}.promotion-choice .piece{font-size:42px!important}.promotion-cancel{margin-top:10px}
+@media(max-width:760px){.clock-card{padding:9px 11px}.clock-card span{font-size:13px}.clock-card strong{font-size:clamp(23px,7vw,32px)}.eco-cost strong{font-size:18px!important}.promotion-choice{min-height:84px}}
+</style>
 </head>
 <body class="start-screen">
 <div class="shell">
@@ -50,7 +60,7 @@
   <div class="layout">
     <aside class="panel side left">
       <div class="stage" id="stageLabel">STAGE 01 / OPENING</div>
-      <div class="economy"><div class="eco"><span>레벨</span><strong id="levelValue">1</strong><div class="bar"><i id="levelBar" style="width:25%"></i></div></div><div class="eco"><span>보유 골드</span><strong class="gold" id="goldValue">5</strong><div class="bar"><i id="goldBar" style="width:25%;background:var(--gold)"></i></div></div></div>
+  <div class="economy"><div class="eco"><span>레벨</span><strong id="levelValue">1</strong><div class="bar"><i id="levelBar" style="width:25%"></i></div></div><div class="eco"><span>보유 골드</span><strong class="gold" id="goldValue">5</strong><div class="bar"><i id="goldBar" style="width:25%;background:var(--gold)"></i></div></div><div class="eco eco-cost"><span>현재 코스트 / 최대 코스트</span><strong id="costValue">41 / 41</strong><div class="bar"><i id="costBar" style="width:100%;background:var(--teal)"></i></div></div></div>
       <div class="action-row"><button class="btn primary" id="levelBtn">레벨업 <span class="cost">10G</span></button><button class="btn" id="rerollBtn">↻ 리롤 <span class="cost">2G</span></button></div>
       <div class="tiny" id="levelNote">필드 한도 +10 · 배치 2행</div>
       <div class="side-section shop-section">
@@ -61,6 +71,14 @@
     </aside>
     <main class="panel board-panel">
       <div class="board-head"><div class="board-title"><h1 id="boardTitle">왕의 첫 수</h1><p id="boardSub">기본 체스 포지션에서 첫 라운드를 시작합니다.</p></div><span class="turn-tag" id="turnTag">WHITE TO MOVE</span></div>
+      <div class="clock-panel" id="clockPanel" hidden aria-live="polite">
+        <div class="clock-caption" id="clockCaption">라운드 제한 · 각 진영 05:00</div>
+        <div class="clock-pair" id="battleClockPair">
+          <div class="clock-card" id="whiteClockCard"><span id="whiteClockLabel">백</span><strong id="whiteClockValue">05:00</strong></div>
+          <div class="clock-card" id="blackClockCard"><span id="blackClockLabel">흑</span><strong id="blackClockValue">05:00</strong></div>
+        </div>
+        <div class="clock-card prep-clock-card" id="prepClockCard" hidden><span>정비 남은 시간 · 종료 시 자동 진행</span><strong id="prepClockValue">02:00</strong></div>
+      </div>
       <div id="opponentRoster" class="opponent-roster" hidden aria-live="polite"></div>
       <div class="board-wrap"><div class="coords ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div class="board" id="board" role="grid" aria-label="체스판"></div><div class="coords files"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
       <div class="turnbar"><div><span class="status-line" id="statusLine">기물을 선택하고 이동할 칸을 누르세요.</span><div>내 수 <b id="moveCount">0 / 10</b> · 라운드 획득 예정 <b id="roundGold">0G</b></div></div><button class="btn ability-action" id="abilityActionBtn" style="display:none"></button><button class="btn small ghost" id="undoPrepMoveBtn" style="display:none">↶ 선행 수 되돌리기</button><button class="btn move-btn" id="startBtn" style="display:none">전투 시작 →</button></div>
@@ -77,4 +95,3 @@
 <script src="game.js"></script>
 </body>
 </html>
-
