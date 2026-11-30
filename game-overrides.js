@@ -1010,7 +1010,8 @@ renderBoard = function (...args) {
   const result = riftRenderBoardBeforeStealthView(...args);
   if (!['battle','roomBattle'].includes(S.mode) || !['single','multi'].includes(S.gameMode)) return result;
   const viewerColor = S.gameMode === 'single' ? 'w' : S.playerColor;
-  for (const cell of $('board').children) {
+  const board = $('board');
+  for (const cell of board.children) {
     const square = squareIndex(cell.getAttribute('aria-label'));
     const piece = S.board?.[square.y]?.[square.x];
     const concealed = piece?.kind === 'b' && piece.ability === 'stealth' && piece.color !== viewerColor;
@@ -1020,5 +1021,46 @@ renderBoard = function (...args) {
       cell.replaceChildren();
     }
   }
+  if (S.lastMove?.moverStealth && S.lastMove.moverColor !== viewerColor) {
+    board.querySelector(`[aria-label="${coord(S.lastMove.fx,S.lastMove.fy)}"]`)?.classList.remove('last');
+    board.querySelector(`[aria-label="${coord(S.lastMove.tx,S.lastMove.ty)}"]`)?.classList.remove('last');
+  }
   return result;
+};
+
+/* Keep the move identity beside the normal move record so the opponent's UI
+   can omit an invisible bishop move without changing the actual game state. */
+const riftApplyLiveMoveBeforeStealthHistory = applyLiveMove;
+applyLiveMove = function (move, ...args) {
+  const moving = S.board?.[move.fy]?.[move.fx];
+  const result = riftApplyLiveMoveBeforeStealthHistory(move, ...args);
+  if (moving && S.lastMove) {
+    S.lastMove = {
+      ...S.lastMove,
+      moverId: moving.id,
+      moverColor: moving.color,
+      moverStealth: moving.kind === 'b' && moving.ability === 'stealth'
+    };
+  }
+  return result;
+};
+
+const riftAddLogBeforeStealthHistory = addLog;
+addLog = function (...args) {
+  const result = riftAddLogBeforeStealthHistory(...args);
+  const entry = S.log?.[S.log.length - 1];
+  const lastMove = S.lastMove;
+  if (entry && lastMove?.moverStealth && entry.color === lastMove.moverColor) entry.stealthMove = true;
+  return result;
+};
+
+const riftRenderLogBeforeStealthFilter = renderLog;
+renderLog = function (...args) {
+  const isLiveGame = ['battle','roomBattle'].includes(S.mode);
+  if (!isLiveGame || !['single','multi'].includes(S.gameMode)) return riftRenderLogBeforeStealthFilter(...args);
+  const viewerColor = S.gameMode === 'single' ? 'w' : S.playerColor;
+  const fullLog = S.log;
+  S.log = fullLog.filter(entry => !(entry.stealthMove && entry.color !== viewerColor));
+  try { return riftRenderLogBeforeStealthFilter(...args); }
+  finally { S.log = fullLog; }
 };
