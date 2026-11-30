@@ -334,7 +334,7 @@ render = function (...args) {
   if (S.gameMode === 'multi' && S.mode === 'roomBattle') {
     $('phasePill').textContent = `${PHASES[S.round - 1]} 라운드`;$('stageLabel').textContent = `ROOM ${S.roomCode} · ROUND ${S.round}`;
     $('boardTitle').textContent = `${PHASES[S.round - 1]} · 레벨 ${S.level}`;
-    $('boardSub').textContent = `표준 체스 행마 · ${S.side === 'w' ? '백' : '흑'} 차례 · 라운드 제한 5분`;
+    $('boardSub').textContent = '';
     $('roundGold').textContent = `수 보상 +${riftRoomRoundEarned}G`;
   }
   return result;
@@ -613,7 +613,7 @@ renderClockDisplay = function (now=Date.now()) {
   const panel=$('clockPanel'),pair=$('battleClockPair'),card=$('prepClockCard');
   if(!panel||!pair||!card)return;
   panel.hidden=false;pair.hidden=true;card.hidden=false;
-  $('clockCaption').textContent='정비 제한 · 02:00 · 종료 시 자동 진행';
+  $('clockCaption').textContent='';
   const deadline=Number.isFinite(riftRoomPrepDeadline)?riftRoomPrepDeadline:((S.roomSelfReady||riftRoomPrepTimedOut)?now:now+PREP_CLOCK_MS);
   const remaining=Math.max(0,deadline-now);
   $('prepClockValue').textContent=clockText(remaining);card.classList.toggle('low-time',remaining<=30000);
@@ -976,3 +976,29 @@ function showRoundAnnouncement(round){
 
 const riftNewGameBeforeAnnouncement=newGame;
 newGame=function(...args){const result=riftNewGameBeforeAnnouncement(...args);if(S.gameMode==='single'&&S.mode==='battle'&&S.round===1)showRoundAnnouncement(1);return result};
+
+const riftEnglishRoundNames={1:'Opening',2:'Mid',3:'Last',4:'End'};
+const riftRenderBeforeConciseRoundUi=render;
+render=function(...args){
+  const result=riftRenderBeforeConciseRoundUi(...args);
+  const activeBattle=(S.gameMode==='single'&&S.mode==='battle')||(S.gameMode==='multi'&&S.mode==='roomBattle');
+  const privateMaintenance=(S.gameMode==='single'&&S.mode==='prep')||(S.gameMode==='multi'&&S.mode==='roomPrep'&&riftRoomMaintenance);
+  const title=$('boardTitle'),subtitle=$('boardSub');
+  if(activeBattle){
+    title.textContent=`${riftEnglishRoundNames[S.round]||'Game'} - Lv ${S.level}`;title.hidden=false;
+    subtitle.textContent='';subtitle.hidden=true;
+  }else if(privateMaintenance){
+    title.textContent='';title.hidden=true;subtitle.textContent='';subtitle.hidden=true;
+  }else{title.hidden=false;subtitle.hidden=false}
+  const exit=$('roomPrepExit');
+  exit.hidden=!(S.gameMode==='multi'&&S.mode==='roomPrep'&&S.round===1&&!document.body.classList.contains('start-screen'));
+  return result;
+};
+$('roomPrepExit').onclick=()=>returnToRoomLobby(true);
+
+const riftRoomMessageBeforeForfeitUi=handleRoomMessage;
+handleRoomMessage=function(message){
+  const result=riftRoomMessageBeforeForfeitUi(message);
+  if(message?.type==='start'&&S.gameMode==='multi'&&S.mode==='roomBattle'){S.statusText='';render()}
+  return result;
+};
