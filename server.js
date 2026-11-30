@@ -233,7 +233,7 @@ function applyChessMove(state, move) {
     board[move.fy][rookX] = null;rook.x = rookToX;rook.y = move.fy;rook.hasMoved = true;board[move.fy][rookToX] = rook;
   }
   piece.x = move.tx;piece.y = move.ty;piece.hasMoved = true;
-  if (piece.kind === 'p' && (move.ty === 0 || move.ty === 7)) piece.kind = 'q';
+  if (piece.kind === 'p' && (move.ty === 0 || move.ty === 7)) piece.kind = move.promotionKind || 'q';
   board[move.ty][move.tx] = piece;
   if (move.double) ep = { x: move.tx, y: move.ty };
   return { board, ep, capture, pawnMove };
@@ -244,7 +244,7 @@ function legalMoves(state, color) {
 }
 
 function createGame() {
-  const game = { board: initialBoard(), side: 'w', ep: null, halfmoveClock: 0, repetitions: new Map(), finished: false };
+  const game = { board: initialBoard(), side: 'w', ep: null, halfmoveClock: 0, repetitions: new Map(), finished: false, clocks: { w: 300000, b: 300000 }, turnStartedAt: Date.now() };
   game.repetitions.set(positionKey(game), 1);
   return game;
 }
@@ -295,7 +295,7 @@ function createRoom() {
 function startRoom(room) {
   if (room.started || room.players.size !== 2) return false;
   room.game = createGame();room.started = true;room.lastActivity = Date.now();
-  sendRoom(room, { type: 'start', formations: { w: 'standard', b: 'standard' } });
+  sendRoom(room, { type: 'start', formations: { w: 'standard', b: 'standard' }, clocks: { ...room.game.clocks } });
   return true;
 }
 
@@ -329,17 +329,41 @@ function handleMove(peer, room, rawMove) {
   if (peer.side !== game.side) return sendError(peer, '상대 차례입니다.');
   if (!rawMove || typeof rawMove !== 'object' || Array.isArray(rawMove)) return sendError(peer, '수 형식이 올바르지 않습니다.');
   const keys = Object.keys(rawMove);
-  if (keys.length !== 4 || keys.some(key => !['fx', 'fy', 'tx', 'ty'].includes(key))) return sendError(peer, '수 형식이 올바르지 않습니다.');
+  if (keys.length < 4 || keys.length > 5 || keys.some(key => !['fx', 'fy', 'tx', 'ty', 'promotion'].includes(key))) return sendError(peer, '수 형식이 올바르지 않습니다.');
   const { fx, fy, tx, ty } = rawMove;
   if (![fx, fy, tx, ty].every(Number.isInteger) || ![fx, fy, tx, ty].every(value => value >= 0 && value < 8) || (fx === tx && fy === ty)) return sendError(peer, '칸 좌표가 올바르지 않습니다.');
+  if (!['q', 'r', 'n', 'b'].includes(rawMove.promotion) && Object.hasOwn(rawMove, 'promotion')) return sendError(peer, '승급 기물을 선택해 주세요.');
+  const movingPiece = game.board[fy][fx], promotes = movingPiece?.kind === 'p' && (ty === 0 || ty === 7);
+  if (promotes !== Object.hasOwn(rawMove, 'promotion')) return sendError(peer, '폰 승급 선택이 올바르지 않습니다.');
   const move = legalMoves(game, game.side).find(candidate => candidate.fx === fx && candidate.fy === fy && candidate.tx === tx && candidate.ty === ty);
   if (!move) return sendError(peer, '현재 보드에서 둘 수 없는 수입니다.');
+  if (promotes) move.promotionKind = rawMove.promotion;
+  const now = Date.now(), elapsed = Math.max(0, now - game.turnStartedAt);
+  game.clocks[game.side] = Math.max(0, game.clocks[game.side] - elapsed);
+  if (game.clocks[game.side] <= 0) return finishRoomOnTimeout(room, game.side);
   const result = applyChessMove(game, move);
-  game.board = result.board;game.ep = result.ep;game.halfmoveClock = result.pawnMove || result.capture ? 0 : game.halfmoveClock + 1;game.side = opposite(game.side);
+  game.board = result.board;game.ep = result.ep;game.halfmoveClock = result.pawnMove || result.capture ? 0 : game.halfmoveClock + 1;game.side = opposite(game.side);game.turnStartedAt = now;
   const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1);room.lastActivity = Date.now();
-  sendRoom(room, { type: 'move', side: peer.side, move: { fx, fy, tx, ty } }, peer);
+  const movePayload = { fx, fy, tx, ty, ...(promotes ? { promotion: rawMove.promotion } : {}) };
+  sendRoom(room, { type: 'move', side: peer.side, move: movePayload, clocks: { ...game.clocks } }, peer);
+  send(peer, { type: 'clock-sync', clocks: { ...game.clocks }, side: game.side });
   const ending = gameResult(game);
   if (ending) { game.finished = true;sendRoom(room, { type: 'end', outcome: ending.outcome, reason: ending.reason }); }
+}
+
+function finishRoomOnTimeout(room, losingSide) {
+  const game = room.game;
+  if (!game || game.finished) return;
+  game.clocks[losingSide] = 0;game.finished = true;
+  sendRoom(room, { type: 'end', outcome: opposite(losingSide), reason: '시간 초과', clocks: { ...game.clocks } });
+}
+
+function checkRoomTimeouts(now = Date.now()) {
+  for (const room of rooms.values()) {
+    const game = room.game;
+    if (!room.started || !game || game.finished) continue;
+    if (now - game.turnStartedAt >= game.clocks[game.side]) finishRoomOnTimeout(room, game.side);
+  }
 }
 
 function handle(peer, message) {
@@ -419,7 +443,7 @@ server.on('upgrade', (req, socket) => {
   const ip = requestIp(req), liveForIp = ipConnections.get(ip) || 0;
   if (typeof key !== 'string' || !/^[A-Za-z0-9+/]{22}==$/.test(key) || Buffer.from(key, 'base64').length !== 16 || peers.size >= MAX_CONNECTIONS || liveForIp >= MAX_CONNECTIONS_PER_IP) { socket.destroy();return; }
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  socket.write('HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Accept: ' + accept + '\n\n');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
   socket.setNoDelay(true);
   const peer = { socket, buffer: Buffer.alloc(0), room: null, side: null, closed: false, ip, messages: new Map(), lastSeen: Date.now(), lastPing: Date.now() };
   ipConnections.set(ip, liveForIp + 1);
@@ -453,6 +477,9 @@ server.on('upgrade', (req, socket) => {
   socket.on('close', () => detachPeer(peer));
   socket.on('error', () => detachPeer(peer));
 });
+
+const roomClockTicker = setInterval(checkRoomTimeouts, 250);
+roomClockTicker.unref();
 
 const sweeper = setInterval(() => {
   const now = Date.now();
