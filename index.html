@@ -163,6 +163,20 @@ body{overflow-x:hidden;min-height:100svh}
 <style id="guide-styles">
 .dictionary-icon{width:38px;height:38px;display:grid;place-items:center;border:1px solid #46534a;border-radius:8px;background:#202923;font-size:19px;line-height:1}
 .dictionary-icon:hover{border-color:var(--lime);background:#2e3930}
+.volume-settings{position:relative;display:grid;place-items:center}
+.volume-icon{width:38px;height:38px;display:grid;place-items:center;border:1px solid #46534a;border-radius:8px;background:#202923;color:var(--lime);font-size:21px;line-height:1}
+.volume-icon:hover{border-color:var(--lime);background:#2e3930}
+.volume-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:35;width:min(250px,calc(100vw - 24px));padding:13px;background:#202923;border:1px solid #596b56;border-radius:10px;box-shadow:0 16px 36px #0009}
+.volume-panel[hidden]{display:none}
+.volume-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px}
+.volume-panel-head strong{font:12px 'DM Mono',monospace;color:var(--gold)}
+.volume-battery{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;width:calc(100% - 8px);height:38px;margin-right:8px;padding:4px 7px 4px 4px;border:2px solid #839187;border-radius:6px;background:#151b18}
+.volume-battery::after{content:"";position:absolute;right:-7px;top:10px;width:5px;height:14px;border-radius:0 3px 3px 0;background:#839187}
+.volume-battery button{min-width:0;padding:0;border:0;border-radius:2px;background:#313c35;color:#a0ada4;font:11px 'DM Mono',monospace}
+.volume-battery button.active{background:var(--lime);color:#1b251b}
+.volume-battery button[data-level="0"][aria-pressed="true"]{background:#e36f5e;color:#231412}
+.volume-battery button[aria-pressed="true"]{outline:2px solid #f2f4e9;outline-offset:1px}
+.volume-battery button:focus-visible,.volume-icon:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
 .bench-panel{align-self:start}
 .tutorial-shade{position:fixed;inset:0;z-index:40;background:#050907d9;pointer-events:auto;mask:radial-gradient(ellipse var(--spot-rx,160px) var(--spot-ry,100px) at var(--spot-x,50%) var(--spot-y,45%),transparent 0 96%,#000 102%);-webkit-mask:radial-gradient(ellipse var(--spot-rx,160px) var(--spot-ry,100px) at var(--spot-x,50%) var(--spot-y,45%),transparent 0 96%,#000 102%)}
 .tutorial-focus{position:fixed;z-index:41;pointer-events:none;border:3px solid var(--lime);border-radius:10px;box-shadow:0 0 20px #c4f277aa;transition:all .18s ease}
@@ -196,7 +210,7 @@ body{overflow-x:hidden;min-height:100svh}
 <div class="shell">
   <header class="topbar">
     <div class="brand"><div class="brand-mark">♞</div><div><div class="brand-name">CHESS RIFT</div><div class="brand-sub">A CHESS AUTO-BATTLER PROTOTYPE</div></div></div>
-    <div class="top-state"><span class="pill phase-pill" id="phasePill">오프닝 라운드</span><span class="pill">LEVEL <b id="levelTop">1</b></span><span class="pill">FIELD <b id="fieldTop">0 / 41</b></span><span class="pill">GOLD <b id="goldTop">5</b></span><button type="button" class="dictionary-icon" id="glossaryButton" aria-label="사전 열기" title="사전" onclick="openGlossary()">📖</button><button type="button" class="room-prep-exit" id="roomPrepExit" aria-label="방 생성 또는 참가로 돌아가기" title="나가기" hidden>×</button></div>
+    <div class="top-state"><span class="pill phase-pill" id="phasePill">오프닝 라운드</span><span class="pill">LEVEL <b id="levelTop">1</b></span><span class="pill">FIELD <b id="fieldTop">0 / 41</b></span><span class="pill">GOLD <b id="goldTop">5</b></span><button type="button" class="dictionary-icon" id="glossaryButton" aria-label="사전 열기" title="사전" onclick="openGlossary()">📖</button><div class="volume-settings" id="volumeSettings"><button type="button" class="volume-icon" id="volumeSettingsButton" aria-label="음량 설정 열기" title="음량 설정" aria-expanded="false" aria-controls="volumePanel">⚙</button><div class="volume-panel" id="volumePanel" role="group" aria-label="효과음 음량" hidden><div class="volume-panel-head"><span>효과음</span><strong id="volumeValue">3 / 5</strong></div><div class="volume-battery" id="volumeBattery" role="group" aria-label="음량 단계"><button type="button" class="battery-segment" data-level="0" aria-label="음량 0" aria-pressed="false">0</button><button type="button" class="battery-segment" data-level="1" aria-label="음량 1" aria-pressed="false">1</button><button type="button" class="battery-segment" data-level="2" aria-label="음량 2" aria-pressed="false">2</button><button type="button" class="battery-segment" data-level="3" aria-label="음량 3" aria-pressed="true">3</button><button type="button" class="battery-segment" data-level="4" aria-label="음량 4" aria-pressed="false">4</button><button type="button" class="battery-segment" data-level="5" aria-label="음량 5" aria-pressed="false">5</button></div></div></div><button type="button" class="room-prep-exit" id="roomPrepExit" aria-label="방 생성 또는 참가로 돌아가기" title="나가기" hidden>×</button></div>
   </header>
   <div class="layout">
     <aside class="panel side left">
