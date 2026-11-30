@@ -78,6 +78,79 @@
 .room-prep-exit[hidden],#clockCaption[hidden]{display:none!important}
 #prepClockCard{justify-content:center}
 </style>
+
+<style id="responsive-layout">
+html{scrollbar-gutter:stable;-webkit-text-size-adjust:100%}
+body{overflow-x:hidden;min-height:100svh}
+.shell{width:100%;min-width:0}
+.layout,.panel,.board-panel,.left,.right{min-width:0}
+.board-wrap{width:100%;max-width:680px}
+.board{width:100%}
+.coords{z-index:5}
+.coords.ranks{left:-16px;width:12px;text-align:center}
+@media(max-width:760px){
+  .shell{padding:12px max(12px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-right))}
+  .topbar{gap:10px}
+  .top-state{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+  .pill{min-height:40px;display:flex;align-items:center}
+  .layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .board-panel{grid-row:1;padding:12px 12px 17px}
+  .left{grid-row:2;padding:12px}
+  .right{grid-row:3;grid-template-columns:minmax(0,1fr);gap:8px}
+  .right .panel,.right .log-panel{grid-column:auto;margin:0;padding:12px}
+  .board-head{gap:8px;align-items:flex-start;margin-bottom:10px}
+  .board-title{min-width:0}
+  .board-title h1{font-size:18px}
+  .board-title p{font-size:12px}
+  .turn-tag{flex:none;white-space:nowrap;padding:6px 8px;font-size:10px}
+  .board-wrap{width:calc(100% - 16px);margin:0 0 0 16px}
+  .board{border-width:5px}
+  .coords.ranks{left:-16px;top:6px;bottom:6px;width:12px;font-size:10px}
+  .coords.files{left:15px;right:7px;bottom:-16px;font-size:10px}
+  .piece{font-size:clamp(24px,8.8vw,44px)}
+  .turnbar{flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+  .turnbar>div:first-child{flex:1 0 100%}
+  .turnbar .btn{min-height:44px;flex:1 1 auto}
+  .round-progress{margin-top:12px}
+  .clock-pair{gap:7px}
+  .clock-card{min-width:0;padding:8px 9px;gap:5px}
+  .clock-card span{font-size:12px}
+  .clock-card strong{font-size:clamp(21px,7vw,30px)}
+  .shop-section{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .shop-section .side-section{min-width:0}
+  .offer{min-height:76px;padding:7px}
+  .offer small{font-size:13px}
+  .formation-tabs{max-width:100%;overflow-x:auto}
+  .formation-list{max-height:42svh;overflow:auto;overscroll-behavior:contain}
+  .unit-chip,.formation-tab,.btn,.menu-select,.room-join input{min-height:44px}
+  .unit-chip{display:inline-flex;align-items:center}
+  .log{max-height:260px;overscroll-behavior:contain}
+  .log-item{grid-template-columns:32px minmax(0,1fr) auto;gap:4px;font-size:11px}
+  .log-item>span{overflow-wrap:anywhere}
+  .overlay{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+  .modal{max-height:calc(100svh - 24px);overflow-y:auto;padding:clamp(18px,5vw,24px)}
+  .modal h2{font-size:clamp(22px,6vw,27px)}
+  .foot{padding:0 4px;line-height:1.5}
+}
+@media(max-width:420px){
+  body{font-size:16px}
+  .brand-sub{font-size:10px;letter-spacing:.1em}
+  .top-state .pill{padding:7px 9px;font-size:11px}
+  .top-state .pill b{font-size:12px}
+  .phase-pill{white-space:nowrap}
+  .board-panel{padding-inline:10px}
+  .board-wrap{width:calc(100% - 14px);margin-left:14px}
+  .coords.ranks{left:-14px}
+  .clock-card{align-items:flex-start;flex-direction:column}
+  .shop-section{grid-template-columns:minmax(0,1fr)}
+  .offer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .right .streak{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .promotion-grid{gap:5px}
+  .promotion-choice{min-width:0;padding:8px 3px}
+  .room-join{flex-wrap:wrap}
+  .room-join input{flex:1 1 130px}
+}
+</style>
 </head>
 <body class="start-screen">
 <div class="shell">
