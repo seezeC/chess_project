@@ -136,7 +136,7 @@ function maybeDrawOrLimit(){if(S.halfmoveClock>=100){endRound('draw','50수 규�
 function botTurn(){if(S.mode!=='battle'||S.side!=='b')return;let moves=legalMoves(S.board,'b');if(!moves.length){finishByRules();render();return}let m=chooseBotMove(moves),result=applyLiveMove(m),mover=S.black.find(p=>p.id===result.pieceId);addLog(result.label,'b','엔진 수',false,staticEval(S.board),null);if(isCheckmate(S.board,'w')){decrementImmobilized('b');finishCheckmate('w');render();return}let pos=S.board.flat().find(p=>p?.id===result.pieceId);if(mover?.kind==='b'&&mover.ability==='billiard'&&pos&&atEdge(pos.x,pos.y)){let extra=legalMoves(S.board,'b',mover.id);if(extra.length){let again=chooseBotMove(extra),bonus=applyLiveMove(again);addLog(bonus.label,'b','벽 반사',false,staticEval(S.board),null)}}decrementImmobilized('b');S.side='w';if(finishByRules()){render();return}refreshEval();if(maybeDrawOrLimit()){render();return}S.statusText='';render()}
 function endRound(outcome,reason){if(S.mode!=='battle')return;S.mode=S.round>=4?'finished':'prep';S.finish={outcome,reason};if(outcome==='win')S.roundEarned+=S.round===1?3:4;S.roundEarned+=Math.floor(S.winStreak/2);let base=5,interest=Math.min(5,Math.floor(S.gold/10)),total=Math.max(0,base+S.roundEarned)+interest;S.gold+=total;S.settlement={base,earned:S.roundEarned,interest,total};S.statusText=`라운드 보상 +${total}G · 저축 이자 +${interest}G`;S.selected=null;S.legal=[];S.pendingExtra=null;S.abilityMode=null;S.side='w';if(S.mode==='prep'){for(const p of S.white.concat(S.black))if(p.alive){p.hasMoved=false;p.immobilized=0}S.board=makeBoard();S.preMovesRemaining=S.level;S.prepMoveUndo=[];freshOffers()}else{showFinal()}render()}
 
-function autoFuse(triggerId){let trigger=S.white.find(p=>p.id===triggerId&&p.alive&&!p.inField),changed=false,madeThreeStar=false;if(!trigger)return false;while(trigger.star<3){let need=trigger.star===1?3:2,group=S.white.filter(p=>p.alive&&!p.inField&&p.kind===trigger.kind&&p.star===trigger.star);if(group.length<need)break;let parts=[trigger,...group.filter(p=>p.id!==trigger.id).slice(0,need-1)],at={...parts[0].home},royal=parts.some(p=>p.isRoyal),nextStar=trigger.star+1,maxHp=nextStar===3?2:nextStar;S.white=S.white.filter(p=>!parts.includes(p));trigger=unit('wF'+Math.random().toString(36).slice(2,8),'w',parts[0].kind,at.x,at.y,{star:nextStar,hp:maxHp,maxHp,isRoyal:royal,isCore:false,inField:false});S.white.push(trigger);if(nextStar===3){S.pendingAbilityUnits.push(trigger.id);madeThreeStar=true}changed=true}if(changed)toast(madeThreeStar?'★3 완성 · 특수 능력을 선택하세요.':'기물 성급이 자동 합성되었습니다.');return changed}
+function autoFuse(triggerId){let trigger=S.white.find(p=>p.id===triggerId&&p.alive&&!p.inField&&!p.isCore),changed=false,madeThreeStar=false;if(!trigger)return false;while(trigger.star<3){let need=trigger.star===1?3:2,group=S.white.filter(p=>p.alive&&!p.inField&&!p.isCore&&p.kind===trigger.kind&&p.star===trigger.star);if(group.length<need)break;let parts=[trigger,...group.filter(p=>p.id!==trigger.id).slice(0,need-1)],at={...parts[0].home},royal=parts.some(p=>p.isRoyal),nextStar=trigger.star+1,maxHp=nextStar===3?2:nextStar;S.white=S.white.filter(p=>!parts.includes(p));trigger=unit('wF'+Math.random().toString(36).slice(2,8),'w',parts[0].kind,at.x,at.y,{star:nextStar,hp:maxHp,maxHp,isRoyal:royal,isCore:false,inField:false});S.white.push(trigger);if(nextStar===3){S.pendingAbilityUnits.push(trigger.id);madeThreeStar=true}changed=true}if(changed)toast(madeThreeStar?'★3 완성 · 특수 능력을 선택하세요.':'기물 성급이 자동 합성되었습니다.');return changed}
 function chooseAbility(unitId,abilityId){let p=S.white.find(x=>x.id===unitId&&x.alive);if(!p||p.star!==3)return;p.ability=abilityId;if(p.kind==='k'&&abilityId==='zombie'){p.maxHp=3;p.hp=3}else{p.maxHp=2;p.hp=Math.min(p.hp,2)}S.pendingAbilityUnits=S.pendingAbilityUnits.filter(id=>id!==unitId);toast(`${NAME[p.kind]} · ${ABILITY_OPTIONS[p.kind].find(a=>a[0]===abilityId)?.[1]} 능력`);render()}
 function buyOffer(i){if(S.mode!=='prep')return;let offer=S.offers[i];if(!offer)return;if(S.gold<offer.price){toast('골드가 부족합니다.');return}S.gold-=offer.price;let royalMissing=!S.white.some(p=>p.alive&&p.kind==='k'&&p.isRoyal),p=unit('w'+offer.kind.toUpperCase()+Math.random().toString(36).slice(2,7),'w',offer.kind,0,0,{inField:false,isRoyal:offer.kind==='k'&&royalMissing});S.white.push(p);S.purchased[offer.kind]=(S.purchased[offer.kind]||0)+1;S.offers[i]=null;autoFuse(p.id);render()}
 function reroll(){if(S.mode!=='prep'||S.gold<2)return;S.gold-=2;S.offerSeed+=19;freshOffers();toast('상점 제안을 다시 굴렸습니다.');render()}
@@ -810,3 +810,173 @@ const applyRoomMoveBeforeClock=applyRoomMove;
 applyRoomMove=function(move,side,send){const result=applyRoomMoveBeforeClock(move,side,send);if(S.mode==='roomBattle'){S.clockRound=S.round;S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now()}return result};
 setInterval(timerTick,250);
 timerTick();
+
+// Maintenance moves must either follow ordinary chess movement, or use the
+// limited empty home-square placement rule for core pieces. Never synthesize
+// a move to an arbitrary square and never swap two pieces directly.
+function prepHomeMovesFor(unitId){
+  const piece=S.board?.flat().find(candidate=>candidate?.id===unitId);
+  if(!piece||piece.color!=='w'||!piece.isCore||['q','k'].includes(piece.kind)||!isCoreHomeSquare(piece,piece.x,piece.y))return[];
+  return standardDeploymentSquares(piece.kind,'w')
+    .filter(square=>(square.x!==piece.x||square.y!==piece.y)&&!S.board[square.y][square.x])
+    .map(square=>({fx:piece.x,fy:piece.y,tx:square.x,ty:square.y,prepHome:true}));
+}
+legalPrepMovesFrom=function(unitId){
+  const piece=S.board?.flat().find(candidate=>candidate?.id===unitId);
+  if(!piece||piece.color!=='w')return[];
+  return legalMoves(S.board,'w',unitId).filter(move=>
+    inside(move.tx,move.ty)&&!S.board[move.ty][move.tx]&&!move.ep&&!move.kingSwap&&
+    !move.fortify&&!move.abduct&&!move.cannon
+  );
+};
+prepMovesFrom=function(unitId){
+  const chessMoves=S.preMovesRemaining>0?legalPrepMovesFrom(unitId):[];
+  return [...chessMoves,...prepHomeMovesFor(unitId)];
+};
+prepRestrictedMovesFrom=function(unitId){return prepHomeMovesFor(unitId)};
+
+executePrepMove=function(requestedMove){
+  if(S.mode!=='prep'||S.side!=='w'||!requestedMove)return false;
+  const {fx,fy,tx,ty}=requestedMove;
+  if(!inside(fx,fy)||!inside(tx,ty)||(fx===tx&&fy===ty))return false;
+  const piece=S.board[fy]?.[fx];
+  if(!piece||piece.color!=='w'||S.board[ty][tx])return false;
+  const legalChessMove=S.preMovesRemaining>0
+    ?legalPrepMovesFrom(piece.id).find(move=>move.tx===tx&&move.ty===ty)
+    :null;
+  const promotionChoice=requestedMove.promoteTo||requestedMove.promotionKind;
+  const chessMove=legalChessMove?{...legalChessMove,...(promotionChoice?{promoteTo:promotionChoice,promotionKind:promotionChoice}:{})}:null;
+  const homeMove=prepHomeMovesFor(piece.id).find(move=>move.tx===tx&&move.ty===ty);
+  if(!chessMove&&!homeMove){toast('정비 이동은 합법 행마 또는 빈 기본 시작 칸으로만 가능합니다. 기물끼리 교환할 수 없습니다.');return false;}
+  const move=chessMove||homeMove;
+  if(chessMove&&piece.kind==='p'&&(ty===0||ty===7)&&!PROMOTION_KINDS.includes(move.promoteTo||move.promotionKind)){
+    showPromotionPicker(move,piece);return false;
+  }
+  const changed=[piece];
+  if(chessMove?.castle){const rook=S.board[fy][chessMove.castle==='k'?7:0];if(rook)changed.push(rook)}
+  const record=prepMoveSnapshot(changed);
+  record.usesLeadMove=!!chessMove;
+  let description;
+  if(chessMove){
+    description=moveLabel(chessMove,S.board);
+    S.board=applyMove(S.board,chessMove);
+    S.preMovesRemaining--;
+  }else{
+    S.board[fy][fx]=null;
+    piece.x=tx;piece.y=ty;piece.home={x:tx,y:ty};
+    S.board[ty][tx]=piece;
+    S.formation='custom';
+    description=`${icon(piece.kind,'w')} ${coord(fx,fy)}→${coord(tx,ty)} · 배치 조정`;
+  }
+  S.prepMoveUndo.push(record);
+  syncPrepHomes();
+  S.prepLastMover=chessMove?'w':S.prepLastMover;
+  S.selected=null;S.legal=[];
+  S.log.push({round:S.round,turn:S.level-S.preMovesRemaining,move:description,color:'w',quality:chessMove?'정비 선행 수':'정비 배치',bad:false,score:staticEval(S.board),regret:null});
+  if(chessMove)playHiddenBotPrepMoves(record);
+  S.statusText=chessMove
+    ?`합법 선행 수를 두었습니다 · ${S.preMovesRemaining}/${S.level} 남음 · 되돌릴 수 있습니다.`
+    :'빈 기본 시작 칸으로 배치를 조정했습니다. 기물 교환은 할 수 없습니다.';
+  render();return true;
+};
+
+clickSquare=function(x,y){
+  if(S.mode!=='prep'){return clickBeforeMoveAllowanceRule(x,y)}
+  const target=S.board?.[y]?.[x];
+  const selected=typeof S.selected==='string'?S.white.find(piece=>piece.id===S.selected):null;
+  if(selected&&!selected.inField){
+    if(target){toast('대기석 기물은 비어 있는 시작 칸에만 배치할 수 있습니다.');return}
+    if(deploySelected(x,y)){S.selected=null;S.legal=[];render()}
+    return;
+  }
+  if(selected?.inField){
+    if(selected.x===x&&selected.y===y){S.selected=null;S.legal=[];render();return}
+    const move=S.legal.find(candidate=>candidate.tx===x&&candidate.ty===y);
+    if(move){moveSelected(move);return;}
+    if(target?.color==='w'){
+      S.selected=target.id;S.legal=prepMovesFrom(target.id);render();
+      toast('기물끼리 자리를 맞바꿀 수 없습니다. 빈칸을 선택하세요.');return;
+    }
+    toast('행마법에 맞는 칸 또는 빈 기본 시작 칸만 선택할 수 있습니다.');return;
+  }
+  if(target?.color==='w'){S.selected=target.id;S.legal=prepMovesFrom(target.id)}
+  else{S.selected=null;S.legal=[]}
+  render();
+};
+
+paintPrepCostTargets=function(){
+  if(S.mode!=='prep')return;
+  const board=$('board');
+  for(const cell of board.children)cell.classList.remove('prep-cost','legal','capture');
+  const piece=typeof S.selected==='string'?S.board?.flat().find(candidate=>candidate?.id===S.selected):null;
+  if(!piece)return;
+  $('board').querySelector(`[aria-label="${coord(piece.x,piece.y)}"]`)?.classList.add('selected');
+  const destinations=new Set(prepMovesFrom(piece.id).map(move=>`${move.tx},${move.ty}`));
+  for(const cell of board.children){
+    const square=squareIndex(cell.getAttribute('aria-label'));
+    if(destinations.has(`${square.x},${square.y}`))cell.classList.add('legal');
+  }
+};
+renderBoard=function(){renderBoardBeforeActionLimit()};
+
+// Dragging a field piece during maintenance supports either a validated board
+// move or dropping it onto the bench. Invalid drops leave it on its source square.
+document.addEventListener('pointerdown',event=>{
+  if(S.mode!=='prep'||S.gameMode!=='single')return;
+  const cell=event.target.closest('.sq');if(!cell)return;
+  const from=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[from.y]?.[from.x];
+  if(!piece||piece.color!=='w')return;
+  const moves=prepMovesFrom(piece.id);
+  activeDrag={prep:true,pieceId:piece.id,from,startX:event.clientX,startY:event.clientY,moved:false,cell,pointerId:event.pointerId,ghost:null,moves};
+  try{cell.setPointerCapture(event.pointerId)}catch{}
+  event.stopImmediatePropagation();
+},true);
+document.addEventListener('pointermove',event=>{
+  const drag=activeDrag;if(!drag?.prep||event.pointerId!==drag.pointerId)return;
+  if(!drag.moved&&Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>7){
+    drag.moved=true;drag.cell.classList.add('drag-origin');
+    S.selected=drag.pieceId;S.legal=drag.moves;paintPrepCostTargets();createDragGhost(drag,event);
+  }
+  if(drag.moved){placeDragGhost(event);event.preventDefault();event.stopImmediatePropagation()}
+},true);
+document.addEventListener('pointerup',event=>{
+  const drag=activeDrag;if(!drag?.prep||event.pointerId!==drag.pointerId)return;
+  activeDrag=null;clearDragVisual(drag);
+  if(!drag.moved)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  ignoreBoardClick=true;setTimeout(()=>{ignoreBoardClick=false},160);
+  const drop=document.elementFromPoint(event.clientX,event.clientY);
+  if(drop?.closest('#benchSection')){
+    const piece=S.white.find(candidate=>candidate.id===drag.pieceId&&candidate.alive&&candidate.inField);
+    if(piece){S.selected=piece.id;S.prepMoveUndo=[];benchSelected();toast(`${NAME[piece.kind]}을(를) 대기석으로 옮겼습니다.`)}
+    return;
+  }
+  const square=drop?.closest('.sq');
+  if(!square){S.selected=drag.pieceId;S.legal=prepMovesFrom(drag.pieceId);render();toast('유효한 칸이나 대기석에 놓으세요.');return}
+  const to=squareIndex(square.getAttribute('aria-label'));
+  const move=drag.moves.find(candidate=>candidate.tx===to.x&&candidate.ty===to.y);
+  if(move){S.selected=drag.pieceId;S.legal=drag.moves;moveSelected(move)}
+  else{S.selected=drag.pieceId;S.legal=prepMovesFrom(drag.pieceId);render();toast('행마법에 맞지 않는 칸입니다. 기물은 원래 칸에 남아 있습니다.')}
+},true);
+document.addEventListener('pointercancel',event=>{
+  if(activeDrag?.prep&&event.pointerId===activeDrag.pointerId){const drag=activeDrag;activeDrag=null;clearDragVisual(drag);S.selected=null;S.legal=[];render()}
+},true);
+
+const buyLevelBeforeStrictPrep=buyLevel;
+buyLevel=function(...args){
+  const oldLevel=S.level,oldRemaining=S.preMovesRemaining,result=buyLevelBeforeStrictPrep(...args);
+  if(S.level>oldLevel){S.preMovesRemaining=Math.min(S.level,oldRemaining+(S.level-oldLevel));render()}
+  return result;
+};
+const renderBeforeStrictPrep=render;
+render=function(){
+  renderBeforeStrictPrep();
+  if(S.mode==='prep'&&S.gameMode==='single'){
+    $('boardSub').textContent='선행 수는 행마법에 맞는 수만 둘 수 있습니다. 기본 기물은 같은 종류의 빈 시작 칸으로만 조정할 수 있으며, 기물 교환은 할 수 없습니다.';
+    $('levelNote').textContent=`필드 ${fieldCap()} · 배치 ${deploymentRows()}행 · 합법 선행 수 ${S.preMovesRemaining}/${S.level}`;
+    if(!S.statusText||!S.statusText.startsWith('합법 선행 수')&&!S.statusText.includes('배치'))
+      $('statusLine').textContent=`합법 선행 수 ${S.preMovesRemaining}/${S.level} · 대기석으로 드래그해 기물을 내릴 수 있습니다.`;
+  }
+};
+render();
+
