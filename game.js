@@ -651,3 +651,14 @@ const newGameBeforeChessComSound=newGame;
 newGame=function(difficulty='normal'){newGameBeforeChessComSound(difficulty);if(S.gameMode==='single'&&S.mode==='battle')playChessComSound('start')};
 const handleRoomMessageBeforeChessComSound=handleRoomMessage;
 handleRoomMessage=function(message){const before=S.mode;handleRoomMessageBeforeChessComSound(message);if(message?.type==='start'&&before==='roomPrep'&&S.mode==='roomBattle')playChessComSound('start')};
+
+// In the single-player black-seat view, logical colors are mirrored for display.
+// Keep the displayed White side as the first mover in every phase.
+function singleWhiteFirstSide(){return S.playerColor==='b'?'b':'w'}
+function singleDisplayedSideToMove(){return S.playerColor==='b'?(S.side==='w'?'b':'w'):S.side}
+
+openNextRound=function(){if(S.mode!=='prep')return;if(S.pendingAbilityUnits.length){toast('★3 특수 능력을 먼저 선택하세요.');return}if(!hasFieldKing()){S.statusText='라운드를 시작하려면 내 킹 1개를 필드에 배치해야 합니다.';toast('킹을 필드에 배치해야 라운드를 시작할 수 있습니다.');render();return}if(fieldCost()>fieldCap()){toast('필드 코스트를 한도 안으로 맞춰주세요.');return}if(S.round>=4)return;let collisions=mergeSealedPrepBoards();S.round++;S.stageMoves=0;S.roundEarned=0;S.finish=null;S.mode='battle';S.side=singleWhiteFirstSide();S.preMovesRemaining=0;S.botPreMovesRemaining=0;S.prepMoveUndo=[];S.prepLastMover=null;S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];S.statusText=collisions?`${collisions}개 준비 수가 같은 칸을 선택해 엔진 수를 원래 칸으로 돌렸습니다.`:'';S.lastMove=null;S.halfmoveClock=0;S.positionCounts={};recordPosition();refreshEval();if(finishByRules()){render();return}render();toast(`${PHASES[S.round-1]} 시작 · 백 선공`);playChessComSound('start');if(S.side==='b')setTimeout(botTurn,220)};
+newGame=function(difficulty='normal'){newGameBeforeWhiteFirst(difficulty);if(S.gameMode!=='single')return;S.side=singleWhiteFirstSide();S.positionCounts={};recordPosition();render();playChessComSound('start');if(S.side==='b')setTimeout(botTurn,220)};
+const renderWithWhiteFirstLabel=render;
+render=function(){renderWithWhiteFirstLabel();if(S.gameMode!=='single'||S.mode!=='battle')return;const side=singleDisplayedSideToMove();$('turnTag').textContent=`${side==='w'?'WHITE':'BLACK'} TO MOVE`;$('turnTag').title=side===S.playerColor?'내 차례':'엔진 차례'};
+
