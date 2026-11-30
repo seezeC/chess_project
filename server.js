@@ -379,7 +379,7 @@ const ROOM_ABILITIES = { p: ['charge', 'claw'], n: ['backstep', 'unicorn'], b: [
 function validateRoomPrep(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Number.isInteger(raw.level) || raw.level < 1 || raw.level > 6 || !Number.isInteger(raw.gold) || raw.gold < 0 || raw.gold > 999 || !Number.isInteger(raw.leadMovesUsed) || raw.leadMovesUsed < 0 || raw.leadMovesUsed > raw.level || !Array.isArray(raw.units) || raw.units.length > 48) return null;
   const maxCost = 41 + (raw.level - 1) * 10;
-  let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), units = [];
+  let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), pawnFiles = new Set(), units = [];
   for (const unit of raw.units) {
     if (!unit || typeof unit !== 'object' || Array.isArray(unit)) return null;
     const { id, kind, star, hp, maxHp, ability, isRoyal, isCore, inField, x, y } = unit;
@@ -397,6 +397,7 @@ function validateRoomPrep(raw) {
       const square = `${x},${y}`;
       if (squares.has(square)) return null;
       squares.add(square);cost += pieceCost;
+      if (kind === 'p') { if (pawnFiles.has(x)) return null;pawnFiles.add(x); }
     }
     units.push({ id, kind, star, hp, maxHp, ability: ability || null, isRoyal, isCore, inField, x, y, hasMoved: false, alive: true, immobilized: 0 });
   }
