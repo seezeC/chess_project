@@ -196,6 +196,10 @@ function showRoomLobby(){
  $('openJoinRoomButton').onclick=showJoinRoomForm;
  $('backMenuButton').onclick=showStartMenu;
 }
+function returnToRoomLobby(notifyServer=true){
+ if(roomSocket){const socket=roomSocket;socket.onclose=null;if(notifyServer&&socket.readyState===WebSocket.OPEN)roomSend({type:'leave'});socket.close();roomSocket=null}
+ riftRoomMaintenance=false;S=initialState();S.board=makeBoard();freshOffers();recordPosition();document.body.classList.remove('start-screen');render();showRoomLobby();
+}
 function showJoinRoomForm(){
  $('modalHost').innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">JOIN ROOM</div><h2>방 번호 입력</h2><p>방장이 알려준 6자리 숫자 코드를 입력하세요.</p><div class="room-join"><input id="roomNumberInput" inputmode="numeric" maxlength="6" placeholder="예: 482731" aria-label="6자리 방 번호"><button class="btn primary" id="joinRoomButton">입장</button></div><button type="button" class="modal-close" id="backLobbyButton" aria-label="방 생성 또는 참가 선택으로 돌아가기">×</button></div></div>`;
  $('joinRoomButton').onclick=()=>connectRoom('join',$('roomNumberInput').value.trim());
@@ -224,12 +228,13 @@ function handleRoomMessage(message){
  if(message.type==='created'||message.type==='joined'){enterRoom(message.side,message.code);return}
  if(message.type==='error'){let text=message.message||'방 요청에 실패했습니다.';if($('cancelConnectButton')){if(roomSocket){roomSocket.onclose=null;roomSocket.close();roomSocket=null}roomConnectAction==='join'?showJoinRoomForm():showRoomLobby()}else if(S.mode==='roomPrep'){S.roomSelfReady=false;S.statusText=text;render()}toast(text);return}
  if(message.type==='peer-joined'){S.roomPeerConnected=true;S.statusText='참가자가 입장했습니다. 방장이 게임 시작을 누를 수 있습니다.';render();return}
- if(message.type==='peer-ready'){S.roomPeerConnected=true;S.roomPeerReady=true;S.statusText='상대가 연결되었습니다. 방장이 게임 시작을 누르면 대국이 시작됩니다.';render();return}
+ if(message.type==='peer-ready'){S.roomPeerConnected=true;S.roomPeerReady=true;S.statusText='';render();return}
  if(message.type==='peer-waiting'){S.roomPeerReady=false;S.roomSelfReady=false;S.mode='roomPrep';S.statusText='표준 체스로 시작합니다. 참가자를 기다려 주세요.';render();return}
+ if(message.type==='room-closed'){returnToRoomLobby(false);return}
  if(message.type==='peer-left'){S.roomPeerConnected=false;S.roomPeerReady=false;if(S.mode==='roomBattle'){finishRoomGame(S.playerColor,'상대가 방을 나갔습니다.')}else{S.statusText='상대와 연결이 끊겼습니다.';render()}return}
  if(message.type==='start'){
   if(!setupRoomPosition('standard','standard')){S.mode='roomPrep';S.roomSelfReady=false;S.roomPeerReady=false;S.roomOwnFormation='standard';S.formation='standard';S.board=standardOpeningBoard();S.statusText='표준 포지션을 불러오지 못했습니다. 방을 다시 시작해 주세요.';roomSend({type:'unready'});toast('표준 포지션을 불러오지 못했습니다.');render();return}
-  S.statusText='오프닝 게임을 시작했습니다.';render();showRoundAnnouncement(S.round);return;
+  S.statusText='';render();showRoundAnnouncement(S.round);return;
  }
  if(message.type==='move'){applyRoomMove(message.move,message.side,false)}
  if(message.type==='end'){finishRoomGame(message.outcome,message.reason||'서버가 대국을 종료했습니다.');return}
@@ -713,7 +718,7 @@ function labelForClock(side){const color=S.gameMode==='single'?(side==='w'?S.pla
 function renderClockDisplay(now=Date.now()){
   const panel=$('clockPanel'),pair=$('battleClockPair'),prepCard=$('prepClockCard');if(!panel)return;
   const active=['battle','roomBattle'].includes(S.mode),finished=S.mode==='finished'&&!!S.clockRemaining,prep=S.mode==='prep';panel.hidden=!(active||finished||prep)||document.body.classList.contains('start-screen');pair.hidden=!(active||finished);prepCard.hidden=!prep;
-  $('clockCaption').textContent=prep?'정비 제한 · 02:00 · 종료 시 자동 진행':'라운드 제한 · 각 진영 05:00';
+  $('clockCaption').textContent='';
   if(active||finished){if(active)ensureActiveClock(now);for(const side of ['w','b']){const value=active?settledClockValue(side,now):(S.clockRemaining?.[side]??ROUND_CLOCK_MS),key=side==='w'?'white':'black',card=$(`${key}ClockCard`);$(`${key}ClockLabel`).textContent=labelForClock(side);$(`${key}ClockValue`).textContent=clockText(value);card.classList.toggle('active',active&&S.side===side);card.classList.toggle('low-time',value<=30000)}}
   if(prep){if(!Number.isFinite(S.prepStartedAt))S.prepStartedAt=now;const value=Math.max(0,PREP_CLOCK_MS-(now-S.prepStartedAt));$('prepClockValue').textContent=clockText(value);prepCard.classList.toggle('low-time',value<=30000)}
 }
@@ -1127,7 +1132,7 @@ render=function(...args){
     const price=levelPrice(S.level);
     $('levelBtn').innerHTML=`레벨업 <span class="cost">${price}G</span>`;
     $('levelBtn').disabled=S.level>=6||S.gold<price;
-    $('boardSub').textContent=`정비 후 생존 기물은 이번 라운드 시작 위치로 복귀합니다. 정비 수는 백 4행·흑 5행 경계를 넘을 수 없습니다.`;
+    $('boardSub').textContent='';
   }
   return result;
 };
