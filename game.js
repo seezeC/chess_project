@@ -836,6 +836,8 @@ prepMovesFrom=function(unitId){
 };
 prepRestrictedMovesFrom=function(unitId){return prepHomeMovesFor(unitId)};
 function isFreeInitialPrepMove(piece,move){return!!piece?.isCore&&isCoreHomeSquare(piece,move.fx,move.fy)}
+const prepMoveSnapshotBeforeBotFreeState=prepMoveSnapshot;
+prepMoveSnapshot=function(...args){const snapshot=prepMoveSnapshotBeforeBotFreeState(...args);snapshot.botPrepFreeMovesUsedBefore=[...botPrepFreeMovesUsed];return snapshot};
 
 executePrepMove=function(requestedMove){
   if(S.mode!=='prep'||S.side!=='w'||!requestedMove)return false;
@@ -1010,6 +1012,124 @@ endRound=function(...args){
   S.settlement={base,earned:playEarned+resultBonus+streakBonus,playEarned,resultBonus,streakBonus,interest,total};
   S.statusText=`정비 골드 +${total}G · 기본 ${base}G · 결과 ${resultBonus}G · 이자 ${interest}G`;
   render();return result;
+};
+render();
+
+// Keep maintenance movement inside each army's half: White may reach rank 4,
+// while Black may reach rank 5, but neither side may cross the center line.
+function prepTerritoryAllows(color,y){return color==='w'?y<=3:y>=4}
+const legalPrepMovesBeforeTerritory=legalPrepMovesFrom;
+legalPrepMovesFrom=function(unitId){
+  const piece=S.board?.flat().find(candidate=>candidate?.id===unitId);
+  if(!piece)return[];
+  return legalPrepMovesBeforeTerritory(unitId).filter(move=>prepTerritoryAllows(piece.color,move.ty));
+};
+
+// The bot receives its own level-sized lead-move budget. It plans on its
+// private maintenance board, using legal chess moves and the same center limit.
+let botPrepFreeMovesUsed=new Set();
+playHiddenBotPrepMoves=function(){
+  if(S.gameMode!=='single'||S.mode!=='prep'||!S.botPrepBoard)return 0;
+  const visibleBoard=S.board;let moved=0;
+  S.board=S.botPrepBoard;
+  try{
+    while(S.botPreMovesRemaining>0||moved<S.botLevel){
+      const all=legalMoves(S.board,'b').filter(move=>
+        prepTerritoryAllows('b',move.ty)&&!S.board[move.ty][move.tx]&&!move.ep&&!move.castle&&
+        !move.kingSwap&&!move.fortify&&!move.abduct&&!move.cannon
+      );
+      const free=all.filter(move=>{
+        const piece=S.board[move.fy][move.fx];
+        return botCoreId(piece?.id)&&standardDeploymentSquares(piece.kind,'b').some(square=>square.x===move.fx&&square.y===move.fy)&&!botPrepFreeMovesUsed.has(piece.id);
+      });
+      const candidates=[...free,...(S.botPreMovesRemaining>0?all.filter(move=>!free.includes(move)):[])];
+      if(!candidates.length)break;
+      const move=chooseBotMove(candidates),piece=S.board[move.fy][move.fx],isFree=free.includes(move);
+      const label=moveLabel(move,S.board),reward=botMoveReward(candidates,move);
+      S.board=applyMove(S.board,move);
+      if(isFree)botPrepFreeMovesUsed.add(piece.id);else S.botPreMovesRemaining--;
+      moved++;S.botRoundEarned+=reward;
+      S.log.push({round:S.round,turn:moved,move:label,color:'b',quality:isFree?'엔진 무료 시작 수':'엔진 준비 수',bad:false,score:staticEval(S.board),regret:null,prepHidden:true});
+    }
+    S.botPrepBoard=S.board;
+  }finally{S.board=visibleBoard;}
+  return moved;
+};
+
+// Preserve each round's opening layout and restore surviving pieces to it
+// before the next maintenance phase begins.
+S.roundStartPositions={};
+function snapshotRoundStartPositions(){
+  const positions={};
+  for(const piece of S.white.concat(S.black)){
+    if(!piece.alive||!piece.inField)continue;
+    const onBoard=S.board?.flat().find(candidate=>candidate?.id===piece.id);
+    if(onBoard)positions[piece.id]={x:onBoard.x,y:onBoard.y};
+  }
+  S.roundStartPositions=positions;
+}
+function restoreRoundStartPositions(){
+  for(const piece of S.white.concat(S.black)){
+    const square=S.roundStartPositions?.[piece.id];
+    if(!square||!piece.alive||!piece.inField)continue;
+    piece.x=square.x;piece.y=square.y;piece.home={x:square.x,y:square.y};
+    piece.hasMoved=false;piece.immobilized=0;
+  }
+}
+const makeBoardBeforePrepResetRange=makeBoard;
+makeBoard=function(...args){
+  if(!S.maintenanceReset)return makeBoardBeforePrepResetRange(...args);
+  const level=S.level,botLevel=S.botLevel;S.level=6;S.botLevel=6;
+  try{return makeBoardBeforePrepResetRange(...args)}finally{S.level=level;S.botLevel=botLevel;}
+};
+const endRoundBeforeOpeningReset=endRound;
+endRound=function(...args){
+  const restore=S.mode==='battle'&&S.gameMode==='single'&&S.round<4&&Object.keys(S.roundStartPositions||{}).length>0;
+  if(restore){restoreRoundStartPositions();S.maintenanceReset=true;botPrepFreeMovesUsed=new Set();}
+  try{
+    const result=endRoundBeforeOpeningReset(...args);
+    if(restore&&S.mode==='prep')playHiddenBotPrepMoves();
+    return result;
+  }finally{if(restore)S.maintenanceReset=false;}
+};
+const newGameBeforeOpeningSnapshot=newGame;
+newGame=function(...args){const result=newGameBeforeOpeningSnapshot(...args);botPrepFreeMovesUsed=new Set();if(S.gameMode==='single'&&S.mode==='battle')snapshotRoundStartPositions();return result};
+const openNextRoundBeforeOpeningSnapshot=openNextRound;
+openNextRound=function(...args){const before=S.mode,result=openNextRoundBeforeOpeningSnapshot(...args);if(before==='prep'&&S.gameMode==='single'&&S.mode==='battle')snapshotRoundStartPositions();return result};
+const undoPrepMoveBeforeBotFreeState=undoPrepMove;
+undoPrepMove=function(...args){const record=S.prepMoveUndo.at(-1),result=undoPrepMoveBeforeBotFreeState(...args);if(record&&!S.prepMoveUndo.includes(record))botPrepFreeMovesUsed=new Set(record.botPrepFreeMovesUsedBefore||[]);return result};
+
+// Generate a fresh seed whenever a new stock is requested, including the
+// first shop of a new game and the automatic stock at maintenance start.
+function randomOfferSeed(){return 1+Math.floor(Math.random()*233278)}
+const freshOffersBeforeRandomSeed=freshOffers;
+freshOffers=function(...args){S.offerSeed=randomOfferSeed();return freshOffersBeforeRandomSeed(...args)};
+const initialStateBeforeRandomOfferSeed=initialState;
+initialState=function(){const state=initialStateBeforeRandomOfferSeed();state.offerSeed=randomOfferSeed();state.botOfferSeed=randomOfferSeed();return state};
+S.offerSeed=randomOfferSeed();freshOffers();
+
+// Slightly lower the level-up curve for both the player and the single-player bot.
+levelPrice=function(level){return({1:9,2:13,3:19,4:26,5:34}[level]||45)};
+const buyLevelBeforeLowerCost=buyLevel;
+buyLevel=function(){
+  if(S.mode!=='prep'||S.level>=6){buyLevelBeforeLowerCost();return;}
+  const level=S.level,newPrice=levelPrice(level),oldPrice=({1:10,2:15,3:22,4:30,5:40}[level]||50),gold=S.gold;
+  if(gold<newPrice){toast('골드가 부족합니다.');return;}
+  S.gold+=oldPrice-newPrice;
+  buyLevelBeforeLowerCost();
+  if(S.level===level)S.gold=gold;
+  render();
+};
+const renderBeforeFinalPrepRules=render;
+render=function(...args){
+  const result=renderBeforeFinalPrepRules(...args);
+  if(S.mode==='prep'&&S.gameMode==='single'){
+    const price=levelPrice(S.level);
+    $('levelBtn').innerHTML=`레벨업 <span class="cost">${price}G</span>`;
+    $('levelBtn').disabled=S.level>=6||S.gold<price;
+    $('boardSub').textContent=`정비 후 생존 기물은 이번 라운드 시작 위치로 복귀합니다. 정비 수는 백 4행·흑 5행 경계를 넘을 수 없습니다.`;
+  }
+  return result;
 };
 render();
 
