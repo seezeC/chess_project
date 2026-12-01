@@ -469,6 +469,19 @@ riftPrepPayload=function(){
   payload.revolutionActive=!!S.revolutionActive;return payload;
 };
 
+const TRAIT_PIECE_IMAGE_FILES={
+  p:{charge:'squire.webp',claw:'lobster.svg',vanguard:'standard-bearer.webp','little-bishop':'fanatic.svg',bulldozer:'monsignor.svg',revolution:'standard-bearer.webp'},
+  n:{unicorn:'unicorn.svg','assassin-knight':'assassin.svg',mount:'chancellor.svg',ring:'transmission-tower.svg'},
+  b:{wizard:'cardinal.svg'},
+  r:{fortify:'man.svg',cannon:'@r_cannon.svg',paladin:'@r_paladin.webp',gate:'@r_gate.svg',magnet:'@r_magnet.svg'},
+  q:{assassin:'jester.svg',abduct:'wizard.svg',horse:'amazon.svg',idol:'@q_idol.webp',empress:'@q_empress.svg'},
+  k:{zombie:'@k_zombie.webp',schrodinger:'@k_schrodinger.webp',growth:'@k_growth.webp',general:'@k_general.webp',democracy:'@k_democracy.svg'}
+};
+function traitPieceImageUrl(piece){
+  const entry=TRAIT_PIECE_IMAGE_FILES[piece?.kind]?.[piece?.ability];
+  if(!entry)return null;
+  return entry.startsWith('@')?`/pieces/${entry.slice(1)}`:`/pieces/${piece.color}_${entry}`;
+}
 function traitPieceArt(piece){
   const ability=piece?.ability;if(!ability)return '';
   const ink='#101010', paper='#fff', red='#c8202d', vanguardFlag=piece.color==='w'?paper:ink, vanguardOutline=piece.color==='w'?ink:paper, common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
@@ -509,7 +522,7 @@ function traitPieceArt(piece){
   if(ability==='true-king'||ability==='stealth'||ability==='goddess'&&!piece.goddessAwake)return '';
   let detail=art[ability];
   if(ability==='windmill'){
-    const diagonal=piece.windmillLastAxis==='diagonal';
+    const diagonal=(piece.windmillStep||0)===0||piece.windmillLastAxis==='diagonal';
     detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;
   }
   if(ability==='goddess'&&piece.goddessAwake)detail=art.goddess;
@@ -527,8 +540,14 @@ renderBoard=function(...args){
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
+    glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace');
+    glyph.classList.toggle('trait-revolution-red',piece.kind==='p'&&piece.ability==='revolution');
     const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
-    const art=traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
+    const traitImage=traitPieceImageUrl(piece);
+    if(traitImage&&img){if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
+    else glyph.classList.remove('trait-art-replaced');
+    if(img&&piece.kind==='r'&&piece.ability==='mace')img.alt=`${piece.color==='w'?'백':'흑'} 철퇴`;
+    const art=traitImage?null:traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
     if(piece.rider)glyph.classList.add('has-rider');else glyph.classList.remove('has-rider');
   }
   if(S.mode==='sandbox'&&S.selected&&typeof S.selected==='object')$('board').querySelector(`[aria-label="${coord(S.selected.x,S.selected.y)}"]`)?.classList.add('selected');
@@ -788,7 +807,7 @@ const riftTraitRenderBeforeFinalArt=renderBoard;
 renderBoard=function(...args){
   const result=riftTraitRenderBeforeFinalArt(...args);
   for(const cell of $('board').children)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field');
-  for(const cell of $('board').children){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;const icon=art.querySelector('[data-blades]');if(icon){icon.innerHTML=piece.windmillLastAxis==='diagonal'?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>';}
+  for(const cell of $('board').children){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;const icon=art.querySelector('[data-blades]');if(icon){icon.innerHTML=(piece.windmillStep||0)===0||piece.windmillLastAxis==='diagonal'?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>';}
     if(piece.ability==='growth'&&piece.growthSize){art.style.transform=`scale(${Math.min(1.25,0.72+piece.growthSize*0.1)})`;}
   }
   for(const piece of S.board.flat().filter(Boolean)){
@@ -838,4 +857,3 @@ document.addEventListener('click',event=>{
 },true);
 
 riftSyncVolumeControl();
-

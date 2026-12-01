@@ -247,6 +247,9 @@ body{overflow-x:hidden;min-height:100svh}
 .sq.ring-zone,.sq.idol-zone,.sq.magnet-field,.sq.sanctuary-zone{box-shadow:none!important}
 .glossary-piece-image{display:inline-flex;width:24px;height:24px;vertical-align:middle;align-items:center;justify-content:center}
 .glossary-piece-image img{width:24px;height:24px;object-fit:contain}
+.piece.trait-base-hidden img{opacity:0!important;filter:none!important}
+.piece.trait-revolution-red img,.sq.three-star .piece.trait-revolution-red img{filter:grayscale(1) sepia(1) saturate(11) hue-rotate(-48deg) contrast(1.12)!important}
+.piece.mad-knight-active img{filter:drop-shadow(0 0 5px #c8202d) drop-shadow(0 0 12px #c8202d99)!important}
 .foot a{color:inherit}
 </style>
 </head>
@@ -289,7 +292,7 @@ body{overflow-x:hidden;min-height:100svh}
       <section class="panel log-panel"><div class="section-head"><h2>수 기록</h2><span class="tiny" id="logCount">0 PLY</span></div><div class="log" id="moveLog"><div class="empty-note">첫 수를 기다리는 중</div></div></section>
     </aside>
   </div>
-  <div class="foot">싱글: 라운드 캠페인 · 멀티: 방 번호로 라운드 캠페인 대국 · 기물 그림: <a href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard_transparent" target="_blank" rel="noopener">Cburnett · Wikimedia Commons</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></div>
+  <div class="foot">싱글: 라운드 캠페인 · 멀티: 방 번호로 라운드 캠페인 대국 · 기물 그림: <a href="https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard_transparent" target="_blank" rel="noopener">Cburnett · Wikimedia Commons</a> · <a href="https://augmentchess.org/iconlicense/" target="_blank" rel="noopener">Augment Chess 변형 기물</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a></div>
 </div>
 <div id="roundAnnouncement" class="round-announcement" role="status" aria-live="assertive" hidden><div class="round-announcement-card"><span>ROUND TRANSITION</span><strong id="roundAnnouncementText">오프닝 게임 시작</strong></div></div><div class="toast" id="toast"></div><div id="modalHost"><div class="overlay"><div class="modal"><div class="eyebrow">RIFT CHESS</div><h2>게임 모드 선택</h2><p>대국, 튜토리얼, 기물 특성 테스트와 사전을 선택하세요.</p><button class="btn primary full" id="singleModeButton" onclick="showSingleDifficulty()">싱글 플레이</button><button class="btn full" id="roomModeButton" onclick="showRoomLobby()">멀티 플레이</button><button class="btn full" id="tutorialModeButton" onclick="startTutorial()">튜토리얼</button><button class="btn full" id="traitLabStartButton" onclick="traitBuildSandbox()">특성 자유 테스트</button><button class="btn full" id="glossaryModeButton" onclick="openGlossary()">사전</button></div></div></div>
 <script src="game.js"></script>
@@ -297,4 +300,3 @@ body{overflow-x:hidden;min-height:100svh}
 <script src="game-traits.js"></script>
 </body>
 </html>
-

@@ -18,7 +18,7 @@ const peers = new Set();
 const actionBuckets = new Map();
 const globalBuckets = new Map();
 const ipConnections = new Map();
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 const staticFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/game.js', 'game.js'], ['/game-overrides.js', 'game-overrides.js'], ['/game-traits.js', 'game-traits.js']]);
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
@@ -44,13 +44,16 @@ const server = http.createServer((req, res) => {
   try { pathname = new URL(req.url || '/', 'http://localhost').pathname; }
   catch { return sendHttp(res, 400, 'Bad request'); }
   const fileName = staticFiles.get(pathname);
-  if (!fileName) return sendHttp(res, 404, 'Not found');
-  const file = path.join(ROOT, fileName);
+  const pieceAsset = /^\/pieces\/[a-z0-9_-]+\.(?:svg|webp)$/i.test(pathname);
+  if (!fileName && !pieceAsset) return sendHttp(res, 404, 'Not found');
+  const file = path.join(ROOT, fileName || pathname.slice(1));
   fs.readFile(file, (error, data) => {
     if (error) return sendHttp(res, 404, 'Not found');
+    const assetHeaders = pieceAsset ? { 'Content-Security-Policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } : {};
     res.writeHead(200, {
       'Content-Type': mime[path.extname(file)] || 'application/octet-stream',
       ...securityHeaders,
+      ...assetHeaders,
       'Cache-Control': 'no-store'
     });
     res.end(req.method === 'HEAD' ? undefined : data);
@@ -945,4 +948,3 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 server.listen(PORT, '0.0.0.0', () => console.log(`Chess room server listening on port ${PORT}`));
-
