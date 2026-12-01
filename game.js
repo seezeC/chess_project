@@ -503,14 +503,17 @@ botPlaceBench=function(){
     S.board[slot.y][slot.x]=copyPiece(piece);
   }
 };
-function chessComPieceUrl(kind,color){
-  if(!['p','n','b','r','q','k'].includes(kind))return null;
-  return `https://images.chesscomfiles.com/chess-themes/pieces/neo/300/${color}${kind}.png`;
+function commonsPieceUrl(kind,color){
+  const imageKind=kind==='decoy'?'k':kind;
+  if(!['p','n','b','r','q','k'].includes(imageKind))return null;
+  const side=color==='w'?'l':'d';
+  return `https://commons.wikimedia.org/wiki/Special:FilePath/Chess_${imageKind}${side}t45.svg`;
 }
 function putPieceArtwork(container,kind,color){
-  const src=chessComPieceUrl(kind,color);if(!src)return false;
+  const src=commonsPieceUrl(kind,color);if(!src)return false;
   const img=document.createElement('img');img.src=src;img.alt=`${color==='w'?'백':'흑'} ${NAME[kind]||kind}`;img.draggable=false;img.decoding='async';
-  img.onerror=()=>{img.remove();container.textContent=icon(kind,color);};
+  img.className='commons-piece-image';
+  img.onerror=()=>{img.remove();container.textContent=icon(kind==='decoy'?'k':kind,color);};
   container.replaceChildren(img);return true;
 }
 const boardBeforeChessArtwork=renderBoard;
@@ -670,7 +673,7 @@ const renderWithWhiteFirstLabel=render;
 render=function(){renderWithWhiteFirstLabel();if(S.gameMode!=='single'||S.mode!=='battle')return;const side=singleDisplayedSideToMove();$('turnTag').textContent=`${side==='w'?'WHITE':'BLACK'} TO MOVE`;$('turnTag').title=side===S.playerColor?'내 차례':'엔진 차례'};
 
 // The board uses White/Black internally for the player/engine. Mirror the piece
-// artwork too, so the random player color is visible when Chess.com images load.
+// artwork too, so the random player color is visible when Commons SVGs load.
 const renderBoardBeforePlayerPerspective=renderBoard;
 renderBoard=function(){renderBoardBeforePlayerPerspective();if(S.gameMode!=='single'||S.playerColor!=='b')return;for(const cell of $('board').children){const sq=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[sq.y]?.[sq.x],glyph=cell.querySelector('.piece');if(!piece||!glyph)continue;const color=piece.color==='w'?'b':'w';if(!putPieceArtwork(glyph,piece.kind,color)){glyph.textContent=icon(piece.kind,color);glyph.classList.remove('w','b');glyph.classList.add(color)}}};
 
@@ -771,7 +774,8 @@ renderBoard=function(){renderBoardBeforeActionLimit();if(S.mode==='prep'&&S.prep
 
 function showPromotionPicker(move,piece){
   const color=piece.color,modal=$('modalHost');S.pendingPromotionMove={...move};
-  modal.innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">PAWN PROMOTION</div><h2>승급할 기물을 선택하세요</h2><p>폰이 상대 진영 끝칸에 도착했습니다.</p><div class="promotion-grid">${PROMOTION_KINDS.map(kind=>`<button class="promotion-choice" data-promotion="${kind}"><span class="piece ${color}">${icon(kind,color)}</span><span>${NAME[kind]}</span></button>`).join('')}</div><button class="btn full ghost promotion-cancel" id="cancelPromotion">취소</button></div></div>`;
+  modal.innerHTML=`<div class="overlay"><div class="modal"><div class="eyebrow">PAWN PROMOTION</div><h2>승급할 기물을 선택하세요</h2><p>폰이 상대 진영 끝칸에 도착했습니다.</p><div class="promotion-grid">${PROMOTION_KINDS.map(kind=>`<button class="promotion-choice" data-promotion="${kind}"><span class="piece ${color}" data-kind="${kind}"></span><span>${NAME[kind]}</span></button>`).join('')}</div><button class="btn full ghost promotion-cancel" id="cancelPromotion">취소</button></div></div>`;
+  modal.querySelectorAll('.promotion-choice .piece').forEach(glyph=>putPieceArtwork(glyph,glyph.dataset.kind,color));
   modal.querySelectorAll('[data-promotion]').forEach(button=>button.addEventListener('click',()=>{const choice=button.dataset.promotion,pending=S.pendingPromotionMove;S.pendingPromotionMove=null;modal.innerHTML='';if(pending)moveSelected({...pending,promoteTo:choice})}));
   $('cancelPromotion').onclick=()=>{S.pendingPromotionMove=null;modal.innerHTML='';S.selected=null;S.legal=[];render()};
 }
@@ -1139,3 +1143,4 @@ render=function(...args){
   return result;
 };
 render();
+

@@ -502,16 +502,15 @@ function traitPieceArt(piece){
     'true-king':`<g ${common} fill="${paper}"><path d="M35 31 28 8l15 13 7-17 7 17L72 8l-7 23q-15 9-30 0Z"/><path d="M26 78h48v10H26Z"/><path d="M36 39h28v32H36Z"/></g>`
   };
   if(ability==='true-king'||ability==='goddess'&&!piece.goddessAwake)return '';
-  let detail=art[ability], replace=['claw','bulldozer','billiard','sniper','windmill','mace','gate','magnet','idol','horse','growth','democracy'].includes(ability);
+  let detail=art[ability];
   if(ability==='windmill'){
     const diagonal=piece.windmillLastAxis==='diagonal';
-    detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;replace=true;
+    detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;
   }
-  if(ability==='goddess'&&piece.goddessAwake){detail=art.goddess;replace=true;}
-  if(ability==='horse'||ability==='general'||ability==='empress'||ability==='paladin'||ability==='little-bishop'||ability==='revolution'||ability==='vanguard'||ability==='charge'||ability==='unicorn'||ability==='ring'||ability==='mace'||ability==='magnet'||ability==='gate')replace=true;
-  if(ability==='ring')return `<svg class="trait-piece-art trait-piece-art-pillar trait-art-replace" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
+  if(ability==='goddess'&&piece.goddessAwake)detail=art.goddess;
+  if(ability==='ring')return `<svg class="trait-piece-art trait-piece-art-pillar" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
   if(!detail)return '';
-  return `<svg class="trait-piece-art${replace?' trait-art-replace':''}" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
+  return `<svg class="trait-piece-art" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
 }
 const traitRenderBoardBeforeArtwork=renderBoard;
 renderBoard=function(...args){
@@ -523,7 +522,6 @@ renderBoard=function(...args){
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
-    glyph.classList.toggle('trait-art-replaced',!!traitPieceArt(piece).includes('trait-art-replace'));
     const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const art=traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
     if(piece.rider)glyph.classList.add('has-rider');else glyph.classList.remove('has-rider');
@@ -786,7 +784,6 @@ renderBoard=function(...args){
   const result=riftTraitRenderBeforeFinalArt(...args);
   for(const cell of $('board').children)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field');
   for(const cell of $('board').children){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;const icon=art.querySelector('[data-blades]');if(icon){icon.innerHTML=piece.windmillLastAxis==='diagonal'?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>';}
-    if(piece.ability==='goddess'&&piece.goddessAwake){const glyph=cell.querySelector('.piece');glyph?.classList.add('trait-art-replaced');}
     if(piece.ability==='growth'&&piece.growthSize){art.style.transform=`scale(${Math.min(1.25,0.72+piece.growthSize*0.1)})`;}
   }
   for(const piece of S.board.flat().filter(Boolean)){

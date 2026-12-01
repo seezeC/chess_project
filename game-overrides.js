@@ -1090,9 +1090,10 @@ function openGlossary() {
   riftGlossaryPreviousNodes = [...host.childNodes];
   riftGlossaryWasStartScreen = document.body.classList.contains('start-screen');
   const tabs = RIFT_GLOSSARY_KINDS.map(kind =>
-    `<button type="button" class="glossary-tab" role="tab" data-kind="${kind}" aria-selected="false">${ICON_WHITE[kind]} ${NAME[kind]}</button>`
+    `<button type="button" class="glossary-tab" role="tab" data-kind="${kind}" aria-selected="false"><span class="glossary-piece-image" data-kind="${kind}"></span> ${NAME[kind]}</button>`
   ).join('');
   host.innerHTML = `<div class="overlay"><section class="modal glossary-modal" role="dialog" aria-modal="true" aria-labelledby="glossaryTitle"><button type="button" class="modal-close" id="closeGlossaryButton" aria-label="사전 닫기">×</button><div class="eyebrow">PIECE ENCYCLOPEDIA</div><h2 id="glossaryTitle">3성 특성 사전</h2><p class="glossary-intro">기물을 ★3으로 합성하면 특성 하나를 선택할 수 있어요. 기물 종류를 눌러 특성과 효과를 확인하세요.</p><div class="glossary-tabs" id="glossaryTabs" role="tablist" aria-label="기물 종류">${tabs}</div><div id="glossaryEntries" class="glossary-entry-list" role="tabpanel"></div><button type="button" class="btn full" id="closeGlossaryFooter">닫기</button></section></div>`;
+  $('glossaryTabs').querySelectorAll('.glossary-piece-image').forEach(glyph => putPieceArtwork(glyph, glyph.dataset.kind, 'w'));
   $('closeGlossaryButton').onclick = closeGlossary;
   $('closeGlossaryFooter').onclick = closeGlossary;
   $('glossaryTabs').querySelectorAll('[data-kind]').forEach(button => {
