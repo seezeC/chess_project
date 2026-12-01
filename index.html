@@ -228,7 +228,7 @@ body{overflow-x:hidden;min-height:100svh}
 .volume-panel{position:fixed!important;z-index:1000;box-sizing:border-box;width:min(320px,calc(100vw - 24px));}
 .volume-battery{box-sizing:border-box;width:100%;margin:0;padding-right:6px;gap:clamp(2px,1vw,6px);height:42px;}
 .volume-battery button{font-size:clamp(11px,3.4vw,13px);}
-.piece{position:relative}.trait-piece-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:2;pointer-events:none;filter:drop-shadow(0 1px 1px #10151088)}
+.piece{position:relative}.trait-piece-art{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:2;pointer-events:none;filter:none;opacity:1}
 .piece.mad-knight-active img{filter:grayscale(1) contrast(1.15)}
 .piece.trait-ring-piece .trait-piece-art{filter:none}
 .piece.has-rider::after{content:none}
@@ -239,11 +239,11 @@ body{overflow-x:hidden;min-height:100svh}
 @media(max-width:760px){.volume-panel{top:max(60px,calc(env(safe-area-inset-top) + 58px));max-height:calc(100dvh - 24px);overflow:auto}.trait-lab .shell{padding:8px 0 20px}.trait-lab .topbar{padding:0 10px}.trait-lab .board-panel{padding:5px 0;border-radius:0}.trait-lab .board{border-width:0}.trait-lab-panel{max-height:none;padding:10px 11px}.trait-lab-head strong{font-size:15px}.trait-lab-controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.trait-lab-controls .btn{font-size:12px;padding:5px 3px}}
 </style>
 <style>
-/* Commons chessmen remain the base layer; trait drawings are translucent overlays. */
+/* Commons chessmen remain the base layer; trait drawings are solid overlays. */
 .piece.trait-art-replaced img,.piece.trait-ring-piece img{opacity:1!important;filter:none!important}
 .piece.special,.piece.mad-knight-active,.piece.mad-knight-active img,.piece.trait-ring-piece .trait-piece-art,.sq.three-star .piece,.sq.three-star .piece img{filter:none!important}
 .sq.three-star .piece{text-shadow:none!important}
-.trait-piece-art{filter:none!important;opacity:.62}
+.trait-piece-art{filter:none!important;opacity:1!important}
 .sq.ring-zone,.sq.idol-zone,.sq.magnet-field,.sq.sanctuary-zone{box-shadow:none!important}
 .glossary-piece-image{display:inline-flex;width:24px;height:24px;vertical-align:middle;align-items:center;justify-content:center}
 .glossary-piece-image img{width:24px;height:24px;object-fit:contain}
