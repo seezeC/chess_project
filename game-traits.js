@@ -471,14 +471,14 @@ riftPrepPayload=function(){
 
 function traitPieceArt(piece){
   const ability=piece?.ability;if(!ability)return '';
-  const ink='#101010', paper='#fff', red='#c8202d', common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
+  const ink='#101010', paper='#fff', red='#c8202d', vanguardFlag=piece.color==='w'?paper:ink, vanguardOutline=piece.color==='w'?ink:paper, common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
   const art={
     charge:`<path ${common} fill="${paper}" d="M28 45 50 34 72 45 67 72 50 84 33 72Z"/><path ${common} fill="${paper}" d="M31 33q2-19 19-19t19 19l-6 5H37Z"/><path ${common} fill="${red}" d="M38 54h24v7H38z"/>`,
     claw:`<g ${common} fill="${red}"><ellipse cx="50" cy="57" rx="14" ry="18"/><path fill="${paper}" d="M38 46 27 39 19 25 27 21 37 33 45 36M62 46 73 39 81 25 73 21 63 33 55 36"/><path d="m25 25-8-6 3-8 10 8m45 6 8-6-3-8-10 8"/><path fill="${paper}" d="m42 70-7 10m23-10 7 10"/></g>`,
-    vanguard:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 39 7-22 18-17-5Z"/>`,
+    vanguard:`<path fill="none" stroke="${vanguardOutline}" stroke-width="5" stroke-linecap="round" d="M28 86 31 9"/><path fill="${vanguardFlag}" stroke="${vanguardOutline}" stroke-width="3.2" stroke-linejoin="round" d="m34 13 40 7-20 17-20-5Z"/><path fill="none" stroke="${vanguardOutline}" stroke-width="3" d="m41 23 19 3"/>`,
     'little-bishop':`<path ${common} fill="${red}" d="M25 48Q39 43 37 31Q34 20 29 15Q43 22 52 4Q58 19 73 13Q66 23 65 32Q64 43 77 48Q53 44 25 48Z"/><path ${common} fill="${paper}" d="M19 49Q49 42 81 49Q75 58 50 55Q27 57 19 49Z"/><path d="M36 38Q48 42 61 37" fill="none" stroke="${ink}" stroke-width="2.5"/>`,
     bulldozer:`<g ${common} fill="${paper}"><path d="M13 67h54l15 12-9 9H20Z"/><path fill="${red}" d="M22 51h35l10 16H19Z"/><path d="M25 47h30V31H25Z"/><path d="m66 65 20 10-9 10H67Z"/><circle cx="31" cy="84" r="5"/><circle cx="61" cy="84" r="5"/></g>`,
-    revolution:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 39 7-22 18-17-5Z"/><path d="m41 20 12 2" stroke="${paper}" stroke-width="2.5"/>`,
+    revolution:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 40 7-20 17-19-4Z"/><path d="m52 17 3.2 6.1 6.8 1-4.9 4.8 1.2 6.8-6.3-3.2-6.1 3.2 1.1-6.8-5-4.8 6.9-1Z" fill="${paper}" stroke="${paper}" stroke-width="1.4" stroke-linejoin="round"/>`,
     billiard:`<circle cx="50" cy="50" r="39" fill="${ink}" stroke="${paper}" stroke-width="3"/><circle cx="50" cy="50" r="15" fill="${paper}"/><text x="50" y="57" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="${ink}">8</text>`,
     windmill:`<g ${common} fill="${paper}" data-blades="plus"><path d="M44 7h12v31H44zM44 62h12v31H44zM7 44h31v12H7zM62 44h31v12H62z"/><circle cx="50" cy="50" r="9" fill="${red}"/></g>`,
     sniper:`<g ${common} fill="${ink}"><path d="m13 73 10-11 39-37 8 8-37 39-13 10Z"/><path d="m59 27 17-18 8 8-18 17M22 63l-12-5-5 9 17 9M42 47l11 10-8 10-11-10"/><path d="m68 25 10-10" stroke="${paper}" stroke-width="2"/></g>`,
@@ -488,20 +488,25 @@ function traitPieceArt(piece){
     'assassin-knight':`<g ${common}><path fill="${red}" d="M32 27Q47 20 64 27L72 32Q51 37 28 32Z"/><path d="m30 29-9 4 7 4m42-5 8 4-8 3" fill="none" stroke="${ink}" stroke-width="3"/><path d="M39 30q11 3 22 0" fill="none" stroke="${paper}" stroke-width="2"/></g>`,
     mount:`<g ${common}><path d="M24 27 45 12 67 25 64 51 29 49Z" fill="${paper}"/><path d="m24 29 20 5 22-8M29 42l35 1M34 19l1 31m23-26-4 27" fill="none" stroke="${ink}" stroke-width="3.5"/><path d="m45 13 8 3-5 7-8-2Z" fill="${red}"/><path d="M25 51h42" stroke="${red}" stroke-width="4"/></g>`,
     ring:`<g ${common} fill="${paper}"><path d="M24 24h52l-7 12H31Z"/><path d="M34 36h32l-5 40H39Z"/><path d="M27 76h46l8 10H19Z"/><path d="M44 39v34m12-34v34" fill="none"/></g>`,
+    fortify:`<g ${common}><path fill="${paper}" d="M17 42 25 29h10l6 10 9-15 9 15 6-10h10l8 13v42H17Z"/><path fill="${red}" d="M28 52h40v29H28Z"/><path d="M36 52v29m24-29v29M17 84h62" fill="none" stroke-width="4"/></g>`,
     mace:`<g ${common} fill="${ink}"><path d="M46 40h9v49h-9z"/><path d="M28 38V19h12V8h22v11h12v19H62v11H40V38Z"/><path d="M24 89h53"/></g>`,
     paladin:`<g ${common}><path fill="${paper}" d="M18 37h39v43H18Z"/><path fill="${paper}" d="M17 19h9v18h12V19h9v18H17Z"/><path fill="${red}" d="M39 29 58 36 55 58Q48 68 39 72 30 68 23 58L20 36Z"/><path d="M39 39v22M30 50h18" stroke="${paper}" stroke-width="5"/><path fill="${ink}" d="m70 14-7 48 8 5 8-5-6-48Z"/><path d="M59 34h26M64 67h16M24 80h28"/></g>`,
     gate:`<g ${common}><path fill="${ink}" d="M20 88V14h60v74h-9V24H29v64Z"/><path fill="${red}" d="M34 77V35h32v42l-8-6-8 7-8-7Z"/><path d="M37 40 63 69M63 40 37 69" stroke="${paper}" stroke-width="3"/></g>`,
     magnet:`<g ${common} fill="${paper}"><path d="M48 8h8v47h-8z"/><path d="M38 53h28l-4 15H42Z"/><path d="M50 68h4v22h-4z"/><path fill="${red}" d="m60 16-14 22h10l-8 15 21-26H58Z"/></g>`,
     horse:`<g ${common} fill="${paper}"><path d="M22 77q5-19 3-35l10-22 19 9 13-10 13 13-8 17-14 5-5 23Z"/><path fill="${red}" d="M35 24 46 8l13 13-8 10Z"/><path d="M29 78h45"/></g>`,
+    assassin:`<g ${common}><path fill="${ink}" d="M29 36q1-22 21-22t21 22l-9 7H38Z"/><path fill="${paper}" d="M38 35q12-8 24 0l-4 12H42Z"/><path fill="${red}" d="m67 38 8-5 12 41-7 5Z"/><path d="M30 48h38M22 87h56" fill="none" stroke-width="4"/></g>`,
+    abduct:`<g ${common}><path fill="${ink}" d="M15 48q7-22 35-22t35 22q-16 15-35 15T15 48Z"/><path fill="${paper}" d="M36 32q3-13 14-13t14 13Z"/><path fill="${red}" d="m30 61 8 25h24l8-25q-19 8-40 0Z"/><path fill="none" stroke="${paper}" stroke-width="4" d="m43 66 3 13m11-13-3 13"/><path d="M8 49h84" fill="none"/></g>`,
     idol:`<g ${common} fill="${ink}"><path d="M42 11h16v46H42z"/><path d="M35 11q0-17 15-17t15 17Z" fill="${red}"/><path d="M31 57h38v10H31zM46 67h10v21H46z"/><path d="M36 88h30"/></g>`,
     empress:`<g ${common} fill="${paper}"><path d="M50 9 59 22 75 17 70 34q-20 9-40 0l-5-17 16 5Z"/><path fill="${red}" d="M34 36h32l10 44H24Z"/><path d="M42 36 50 49 58 36M50 49v28" fill="none"/></g>`,
     goddess:`<g ${common} fill="${paper}"><path d="M50 17 70 25 66 79 50 91 34 79 30 25Z"/><path fill="${red}" d="M42 22 50 8 58 22 54 32H46Z"/><path d="M34 36 5 9q1 38 29 57M66 36 95 9q-1 38-29 57" fill="none" stroke-width="5"/></g>`,
     growth:`<g ${common} fill="${paper}"><path d="M32 67q2-18 18-18t18 18l-7 7H39Z"/><path d="M24 79h52v10H24Z"/><path d="M42 47q1-12 8-12t8 12" fill="none"/><path d="M46 29h8v8h-8Z" fill="${red}"/></g>`,
+    zombie:`<g ${common}><path fill="${paper}" d="M25 53V38q0-27 25-27t25 27v15l-8 7v16H33V60Z"/><path fill="${red}" d="M37 37h9v8h-9zm18 0h9v8h-9z"/><path d="M43 57h14m-12 0v12m10-12v12M33 80h34" fill="none" stroke-width="4"/><path d="m25 33-9-9m59 9 9-9" fill="none" stroke-width="4"/></g>`,
+    schrodinger:`<g ${common}><path fill="${paper}" d="M23 43V22l16 10q11-7 22 0l16-10v22q0 27-27 29Q23 68 23 43Z"/><path fill="${ink}" d="m31 40 7 3-7 3zm38 0-7 3 7 3z"/><path d="M45 52q5 5 10 0m-5 16v9m-17 0h34M28 84h44" fill="none" stroke-width="4"/><path fill="${red}" d="M47 17q0-5 6-5t6 5q0 4-6 7v3h-4v-5q4-2 5-5 0-2-2-2t-2 2Z"/></g>`,
     general:`<g ${common} fill="${paper}"><path d="M32 26q2-13 18-13t18 13l-5 6H37Z"/><path d="M40 34q10 7 20 0v12q-10 15-20 0Z" fill="${ink}"/><path d="M25 78h50v10H25Z"/><path d="M43 42v5m14-5v5" stroke="${paper}"/></g>`,
     democracy:`<g ${common} fill="${paper}"><path d="M30 27q3-14 20-14t20 14l-7 6H37Z"/><path fill="${ink}" d="M28 38h44v41H28Z"/><path d="m44 38 6 11 6-11M50 49v29"/><path d="M21 82h58v7H21Z"/></g>`,
     'true-king':`<g ${common} fill="${paper}"><path d="M35 31 28 8l15 13 7-17 7 17L72 8l-7 23q-15 9-30 0Z"/><path d="M26 78h48v10H26Z"/><path d="M36 39h28v32H36Z"/></g>`
   };
-  if(ability==='true-king'||ability==='goddess'&&!piece.goddessAwake)return '';
+  if(ability==='true-king'||ability==='stealth'||ability==='goddess'&&!piece.goddessAwake)return '';
   let detail=art[ability];
   if(ability==='windmill'){
     const diagonal=piece.windmillLastAxis==='diagonal';
