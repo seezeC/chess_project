@@ -250,7 +250,10 @@ function riftDecodeRoomArmy(raw, color) {
     const x = saved.x,y = color === 'w' ? saved.y : 7 - saved.y;
     return unit(saved.id,color,saved.kind,x,y,{
       star: saved.star,hp: saved.hp,maxHp: saved.maxHp,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
-      inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y }
+      inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y },captureCount:saved.captureCount||0,
+      windmillStep:saved.windmillStep||0,sniperUsedRound:saved.sniperUsedRound||0,madKnightActive:!!saved.madKnightActive,
+      fusionActive:!!saved.fusionActive,ephemeral:!!saved.ephemeral,revolutionSpawned:!!saved.revolutionSpawned,
+      rider:saved.rider?{...saved.rider,home:{x,y},origin:{x,y}}:undefined
     });
   });
 }
@@ -259,7 +262,7 @@ function riftLoadRoomBattle(message) {
   const armies = message.armies || {};
   S.white = riftDecodeRoomArmy(armies.w,'w');S.black = riftDecodeRoomArmy(armies.b,'b');
   S.level = armies[S.playerColor]?.level || S.level;S.gold = armies[S.playerColor]?.gold ?? S.gold;
-  S.board = (message.board || []).map(row => row.map(piece => piece ? { ...piece,home: { ...(piece.home || { x: piece.x,y: piece.y }) } } : null));
+  S.board = (message.board || []).map(row => row.map(piece => piece ? { ...piece,home: { ...(piece.home || { x: piece.x,y: piece.y }) },rider:piece.rider?{...piece.rider,home:{...(piece.rider.home||{x:piece.x,y:piece.y})},origin:{...(piece.rider.origin||piece.rider.home||{x:piece.x,y:piece.y})}}:undefined } : null));
   S.board.ep = null;S.round = message.round;S.mode = 'roomBattle';riftRoomMaintenance = false;
   S.roomSelfReady = false;S.roomPeerReady = false;S.stageMoves = 0;S.roundEarned = 0;S.finish = null;
   S.preMovesRemaining = 0;S.prepMoveUndo = [];riftPrepLeadMovesUsed = 0;S.selected = null;S.legal = [];
@@ -1247,4 +1250,3 @@ render=function(...args){
 };
 freshOffers();
 render();
-
