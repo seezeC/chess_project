@@ -471,7 +471,7 @@ riftPrepPayload=function(){
 
 const TRAIT_PIECE_IMAGE_FILES={
   p:{charge:'squire.webp',claw:'lobster.svg',vanguard:'standard-bearer.webp','little-bishop':'fanatic.svg',bulldozer:'monsignor.svg',revolution:'standard-bearer.webp'},
-  n:{unicorn:'unicorn.svg','assassin-knight':'assassin.svg',mount:'chancellor.svg',ring:'transmission-tower.svg'},
+  n:{unicorn:'unicorn.svg','assassin-knight':'assassin.svg',mount:'chancellor.svg'},
   b:{wizard:'cardinal.svg'},
   r:{fortify:'man.svg',cannon:'@r_cannon.svg',paladin:'@r_paladin.webp',gate:'@r_gate.svg',magnet:'@r_magnet.svg'},
   q:{assassin:'jester.svg',abduct:'wizard.svg',horse:'amazon.svg',idol:'@q_idol.webp',empress:'@q_empress.svg'},
@@ -540,12 +540,13 @@ renderBoard=function(...args){
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
-    glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace');
+    glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace'||piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-revolution-red',piece.kind==='p'&&piece.ability==='revolution');
     const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const traitImage=traitPieceImageUrl(piece);
     if(traitImage&&img){if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
     else glyph.classList.remove('trait-art-replaced');
+    if(img&&piece.kind==='n'&&piece.ability==='ring')img.alt=`${piece.color==='w'?'백':'흑'} 기둥`;
     if(img&&piece.kind==='r'&&piece.ability==='mace')img.alt=`${piece.color==='w'?'백':'흑'} 철퇴`;
     const art=traitImage?null:traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
     if(piece.rider)glyph.classList.add('has-rider');else glyph.classList.remove('has-rider');
