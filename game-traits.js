@@ -451,7 +451,7 @@ riftPrepPayload=function(){
 function traitPieceArt(piece){
   const ability=piece?.ability;
   const art={
-    charge:'<path d="M25 46 40 40 53 47 51 65 39 75 27 65Z" fill="#d4c28a" stroke="#34352d" stroke-width="3"/><path d="M39 45v24M29 56h20" stroke="#6b6045" stroke-width="3" stroke-linecap="round"/>',
+    charge:'<path d="M34 27q1-15 16-15t16 15l-5 5H39Z" fill="#c7c5bd" stroke="#34352d" stroke-width="3"/><path d="M36 27h28v5H36z" fill="#d9bd6d" stroke="#34352d" stroke-width="2.5"/><path d="M42 40 56 39 62 63 50 70 38 63Z" fill="#b9c5bd" stroke="#34352d" stroke-width="3"/><path d="M25 46 40 40 53 47 51 65 39 75 27 65Z" fill="#d4c28a" stroke="#34352d" stroke-width="3"/><path d="M39 45v24M29 56h20" stroke="#6b6045" stroke-width="3" stroke-linecap="round"/>',
     claw:'<g fill="#d96e35" stroke="#512d20" stroke-width="2.8" stroke-linejoin="round"><ellipse cx="50" cy="58" rx="12" ry="8"/><path d="M39 57 29 51 24 42 29 39 36 46 43 48M61 57 71 51 76 42 71 39 64 46 57 48"/><path d="m24 42-6-2 2-6 7 3m49 5 6-2-2-6-7 3M43 65l-5 6m19-6 5 6"/></g>',
     vanguard:'<path d="M27 67 30 10" stroke="#5e4631" stroke-width="3.5" stroke-linecap="round"/><path d="M31 12 67 19 51 31 31 27Z" fill="#d7b856" stroke="#493c28" stroke-width="2.5"/><path d="m40 18 8 1" stroke="#f5e5aa" stroke-width="2"/>',
     'little-bishop':'<path d="m28 29 22-27 22 27-7 4H35Z" fill="#65558d" stroke="#30283e" stroke-width="3" stroke-linejoin="round"/><path d="M24 31h52v6H24z" fill="#d4bd79" stroke="#30283e" stroke-width="2.5"/><circle cx="50" cy="17" r="3" fill="#f3e6b1"/>',
@@ -532,7 +532,7 @@ render=function(...args){
   if(S.mode==='sandbox'){
     document.body.classList.add('trait-lab');
     const actor=S.selected?.kind?S.selected:null;
-    $('turnTag').textContent=S.side==='w'?'WHITE TO MOVE':'BLACK TO MOVE';$('statusLine').textContent=S.abilityMode?'특성의 목표를 선택하세요.':actor?`${NAME[actor.kind]} 선택 · ${actor.ability?ABILITY_OPTIONS[actor.kind]?.find(option=>option[0]===actor.ability)?.[1]||'':''}`:'원하는 특성 기물을 자유롭게 배치하세요.';
+    $('turnTag').textContent=S.side==='w'?'WHITE TO MOVE':'BLACK TO MOVE';$('statusLine').textContent=S.abilityMode?'특성의 목표를 선택하세요.':actor?`${NAME[actor.kind]} 선택 · ${actor.ability?ABILITY_OPTIONS[actor.kind]?.find(option=>option[0]===actor.ability)?.[1]||'':''}`:'';
     $('phasePill').textContent='자유 테스트';$('stageLabel').textContent='TRAIT SANDBOX';$('startBtn').style.display='none';$('roundProgress').hidden=true;
     traitRenderSandboxBench();
   }else document.body.classList.remove('trait-lab');
