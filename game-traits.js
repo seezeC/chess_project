@@ -207,7 +207,7 @@ openNextRound=function(...args){
 function traitTryRevolution(color='w') {
   if(S.revolutionActive)return false;
   const roster=color==='w'?S.white:S.black;
-  const field=(S.mode==='sandbox'?S.board.flat():roster).filter(piece=>piece?.alive!==false&&piece.inField&&piece.color===color);
+  const field=(S.mode==='sandbox'?S.board.flat():roster).filter(piece=>piece&&piece.alive!==false&&piece.inField&&piece.color===color);
   const revolutionary=field.find(piece=>piece.kind==='p'&&piece.ability==='revolution');
   if(!revolutionary||field.filter(piece=>piece.kind==='p'&&piece.star===2).length<7)return false;
   let proceeds=0;
