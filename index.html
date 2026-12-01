@@ -205,6 +205,22 @@ body{overflow-x:hidden;min-height:100svh}
   .glossary-tab{font-size:13px}
 }
 </style>
+<style>
+/* Keep all six volume steps inside the viewport, including mobile safe areas. */
+.volume-panel{position:fixed!important;z-index:1000;box-sizing:border-box;width:min(320px,calc(100vw - 24px));}
+.volume-battery{box-sizing:border-box;width:100%;margin:0;padding-right:6px;gap:clamp(2px,1vw,6px);height:42px;}
+.volume-battery button{font-size:clamp(11px,3.4vw,13px);}
+.piece{position:relative}.trait-art-badge{position:absolute;right:-.11em;top:-.15em;z-index:3;display:grid;place-items:center;min-width:1.05em;height:1.05em;padding:0 .05em;border:1px solid #fff8;border-radius:50%;background:#18231deF;color:white;font:700 clamp(9px,1.15vw,15px)/1 system-ui,sans-serif;text-shadow:0 1px 2px #000;box-shadow:0 1px 4px #0008;pointer-events:none;}
+.trait-art-badge.trait-revolution{background:#9b2028;border-color:#ffb5a8}.trait-art-badge.trait-mad-knight{background:#a3252b;color:#fff}.trait-art-badge.trait-fusion{border-radius:5px;background:#4b6c5f;font-size:clamp(8px,1vw,12px)}
+.piece.mad-knight-active img{filter:sepia(.55) saturate(3.4) hue-rotate(305deg) contrast(1.14)}
+.piece.trait-ring-piece img{transform:scaleX(.78) scaleY(1.1);filter:drop-shadow(0 0 3px #edb8cb)}
+.piece.has-rider::after{content:"♟";position:absolute;left:-.12em;top:-.35em;font-size:.43em;color:#f4dda4;text-shadow:0 1px 3px #000}
+.sq.ring-zone{box-shadow:inset 0 0 0 3px #e5aabd,inset 0 0 18px #edb8cb88;background-image:linear-gradient(#f6cade66,#f6cade66)}
+.trait-lab .shell{visibility:visible}.trait-lab .left,.trait-lab .right,.trait-lab .foot{display:none!important}.trait-lab .layout{display:grid;grid-template-columns:minmax(0,780px);justify-content:center}.trait-lab .board-panel{width:100%;}
+.trait-lab-panel{position:fixed;z-index:60;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(680px,calc(100vw - 20px));max-height:38vh;overflow:auto;box-sizing:border-box;padding:13px 15px;border:1px solid #687c63;border-radius:14px;background:#1c2520f5;color:var(--text);box-shadow:0 16px 42px #000b;}
+.trait-lab-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.trait-lab-head strong{font-size:17px;color:var(--lime)}.trait-lab-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}.trait-lab-controls label{display:grid;gap:4px;color:var(--muted);font-size:12px}.trait-lab-controls select{min-width:0;width:100%;height:38px;padding:5px 7px;border:1px solid #526158;border-radius:7px;background:#141a17;color:var(--text);font:inherit}.trait-lab-controls .btn{min-height:38px;padding:6px}.trait-lab-panel p{margin:8px 0 0;color:#c4cec5;font-size:12px;line-height:1.45}
+@media(max-width:760px){.volume-panel{top:max(60px,calc(env(safe-area-inset-top) + 58px));max-height:calc(100dvh - 24px);overflow:auto}.trait-lab .shell{padding:8px 0 40vh}.trait-lab .topbar{padding:0 10px}.trait-lab .board-panel{padding:5px 0;border-radius:0}.trait-lab .board{border-width:0}.trait-lab-panel{max-height:35vh;padding:10px 11px}.trait-lab-head strong{font-size:15px}.trait-lab-controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.trait-lab-controls .btn{font-size:12px;padding:5px 3px}.trait-art-badge{right:-.08em;top:-.1em;min-width:1em;height:1em;font-size:clamp(9px,2.8vw,13px)}}
+</style>
 </head>
 <body class="start-screen">
 <div class="shell">
@@ -247,9 +263,9 @@ body{overflow-x:hidden;min-height:100svh}
   </div>
   <div class="foot">싱글: 라운드 캠페인 · 멀티: 방 번호로 라운드 캠페인 대국</div>
 </div>
-<div id="roundAnnouncement" class="round-announcement" role="status" aria-live="assertive" hidden><div class="round-announcement-card"><span>ROUND TRANSITION</span><strong id="roundAnnouncementText">오프닝 게임 시작</strong></div></div><div class="toast" id="toast"></div><div id="modalHost"><div class="overlay"><div class="modal"><div class="eyebrow">RIFT CHESS</div><h2>게임 모드 선택</h2><p>대국, 튜토리얼, 기물 특성 사전을 선택하세요.</p><button class="btn primary full" id="singleModeButton" onclick="showSingleDifficulty()">싱글 플레이</button><button class="btn full" id="roomModeButton" onclick="showRoomLobby()">멀티 플레이</button><button class="btn full" id="tutorialModeButton" onclick="startTutorial()">튜토리얼</button><button class="btn full" id="glossaryModeButton" onclick="openGlossary()">사전</button></div></div></div>
+<div id="roundAnnouncement" class="round-announcement" role="status" aria-live="assertive" hidden><div class="round-announcement-card"><span>ROUND TRANSITION</span><strong id="roundAnnouncementText">오프닝 게임 시작</strong></div></div><div class="toast" id="toast"></div><div id="modalHost"><div class="overlay"><div class="modal"><div class="eyebrow">RIFT CHESS</div><h2>게임 모드 선택</h2><p>대국, 튜토리얼, 기물 특성 테스트와 사전을 선택하세요.</p><button class="btn primary full" id="singleModeButton" onclick="showSingleDifficulty()">싱글 플레이</button><button class="btn full" id="roomModeButton" onclick="showRoomLobby()">멀티 플레이</button><button class="btn full" id="tutorialModeButton" onclick="startTutorial()">튜토리얼</button><button class="btn full" id="traitLabStartButton" onclick="traitBuildSandbox()">특성 자유 테스트</button><button class="btn full" id="glossaryModeButton" onclick="openGlossary()">사전</button></div></div></div>
 <script src="game.js"></script>
 <script src="game-overrides.js"></script>
+<script src="game-traits.js"></script>
 </body>
 </html>
-
