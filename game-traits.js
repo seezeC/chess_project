@@ -17,6 +17,24 @@ for (const [id, name, description] of [
   ['mad-knight','광마','누적 3회 포획 뒤 활성화됩니다. 활성화 후 포획하면 한 번 더 움직입니다.'],
   ['ring','링','링 나이트 두 개가 만드는 정사각형 안의 아군(나이트 제외)은 한 번 더 움직입니다.'],
 ]) ABILITY_OPTIONS.n.push([id, name, description]);
+for (const [id, name, description] of [
+  ['mace','철퇴','룩은 최대 3칸 이동합니다. 두 번 움직일 때마다 이동한 방향의 앞뒤(가로 이동은 좌우) 한 칸을 함께 공격합니다.'],
+  ['paladin','성기사','룩의 상하좌우 한 칸이 성역이 됩니다. 적은 성역에 들어가거나 빠져나갈 수 없고, 룩은 대각선 공격으로만 잡힙니다.'],
+  ['gate','게이트','룩이 모서리에 있으면 자기 차례가 끝날 때 자기 진영 절반의 빈칸에 1성 폰을 소환합니다.'],
+  ['magnet','자기장','자기장 룩 두 개가 같은 행이나 열에 놓이면 사이에 있는 적 기물을 한 번 공격합니다.'],
+]) ABILITY_OPTIONS.r.push([id, name, description]);
+for (const [id, name, description] of [
+  ['horse','승마','퀸 이동과 나이트 이동을 번갈아 사용합니다.'],
+  ['idol','아이돌','퀸은 최대 2칸 이동합니다. 주변 한 칸의 아군은 아이돌 수 뒤에 각자 한 번씩 더 움직입니다.'],
+  ['empress','황후','황후 퀸이 살아 있는 동안 킹이 체크메이트되어도 게임은 끝나지 않습니다. 황후 퀸이 잡히면 게임이 끝납니다.'],
+  ['goddess','여신','처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.'],
+]) ABILITY_OPTIONS.q.push([id, name, description]);
+for (const [id, name, description] of [
+  ['growth','성장','처음에는 움직이지 못합니다. 2성 이상 아군 기물을 끌어다 먹이면 그 기물의 행마법을 얻습니다.'],
+  ['general','장군','킹사이드 캐슬링만 할 수 있습니다. 경로가 비고 체크 중이 아니면 킹과 아군 기물의 위치를 바꿔 캐슬링합니다.'],
+  ['democracy','민주주의','이 킹이 체크메이트되어도 게임은 끝나지 않습니다. 해당 진영의 기물이 전부 잡혀야 패배합니다.'],
+  ['true-king','진정한 왕','처음에는 움직이지 못합니다. 체스판에서 자기 차례 15번을 생존하면 즉시 승리합니다.'],
+]) ABILITY_OPTIONS.k.push([id, name, description]);
 
 const traitPseudoBefore = pseudo;
 const traitCloneBoardBeforeRiders = cloneBoard;
@@ -105,7 +123,7 @@ applyMove = function(board, move) {
   }
   if(moved&&moved.kind==='p'&&moved.ability==='bulldozer'){
     const toY=moved.y+(moved.color==='w'?1:-1),ahead=next[toY]?.[moved.x];
-    if(inside(moved.x,toY)&&(!ahead||ahead.color!==moved.color&&!ahead.isRoyal)){
+    if(inside(moved.x,toY)&&(!ahead||ahead.color!==moved.color&&!ahead.isRoyal&&!(ahead.kind==='q'&&ahead.ability==='goddess'&&ahead.goddessAwake))){
       if(ahead&&ahead.hp>1)ahead.hp--;
       else{next[moved.y][moved.x]=null;moved.y=toY;if(ahead)next[toY][moved.x]=null;next[toY][moved.x]=moved;next.ep=null;}
     }
@@ -258,7 +276,7 @@ function traitStartAbility(piece) {
   if(piece.ability==='sniper'){
     if(piece.sniperUsedRound===S.round){toast('저격수는 라운드마다 한 번 사용할 수 있습니다.');return true;}
     S.abilityMode={type:'traitSniper',pieceId:piece.id};
-    S.legal=S.board.flatMap((row,y)=>row.map((target,x)=>target&&target.color!==piece.color&&target.kind!=='k'?{tx:x,ty:y}:null).filter(Boolean));
+    S.legal=S.board.flatMap((row,y)=>row.map((target,x)=>target&&target.color!==piece.color&&target.kind!=='k'&&!(target.kind==='r'&&target.ability==='paladin')&&!(target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)?{tx:x,ty:y}:null).filter(Boolean));
     S.statusText='킹을 제외한 적 기물을 선택해 저격하세요.';render();return true;
   }
   if(piece.ability==='wizard'){
@@ -281,14 +299,16 @@ function traitStartAbility(piece) {
 }
 function traitFinishAbilityTurn(message,color) {
   S.abilityMode=null;S.legal=[];S.selected=null;S.pendingExtra=null;S.statusText=message;
-  if(S.mode==='sandbox'){S.side=color==='w'?'b':'w';render();return;}
+  if(S.mode==='sandbox'){S.side=color==='w'?'b':'w';riftEndTurn(S.board,color);writeBack(S.board);render();return;}
   if(S.mode==='roomBattle'){S.side=color==='w'?'b':'w';if(color==='b')S.stageMoves++;if(checkRoomEnd())return;render();return;}
-  completePlayerTurn();
+  completePlayerTurn();riftFinishIfEmpressCaptured();
 }
 function traitApplyLocalAction(action,source,target,place) {
   if(action==='sniper'){
     const next=cloneBoard(S.board),shooter=next[source.y][source.x],victim=next[target.y][target.x];shooter.sniperUsedRound=S.round;
+    if(victim?.kind==='r'&&victim.ability==='paladin'||victim?.kind==='q'&&victim.ability==='goddess'&&victim.goddessAwake){riftPlayRejectedActionBeep();return;}
     if(victim.hp>1)victim.hp--;else next[target.y][target.x]=null;
+    if(victim.kind==='q'&&victim.ability==='empress'&&!next.flat().some(piece=>piece?.id===victim.id))S._riftEmpressWinner=source.color;
     if(inCheck(next,source.color)){riftPlayRejectedActionBeep();return;}
     S.board=next;
     writeBack(S.board);S.log.push({round:S.round,turn:S.stageMoves+1,move:`저격 ${coord(target.x,target.y)}`,color:source.color,quality:'특수 능력',bad:false,score:staticEval(S.board),regret:0});
@@ -399,13 +419,14 @@ applyRoomMove=function(move,side,send,serverExtra=null){
   const legal=legalMoves(S.board,side),m=legal.find(candidate=>candidate.fx===move.fx&&candidate.fy===move.fy&&candidate.tx===move.tx&&candidate.ty===move.ty);
   if(!m){toast('상대 수와 보드가 맞지 않습니다.');return;}
   const mover=S.board[m.fy][m.fx],target=m.ep?S.board[m.fy][m.tx]:S.board[m.ty][m.tx],realCapture=!!target&&(target.hp||1)<=1&&!target.isRoyal;
-  const analysis=classifyRoomMove(m,side),result=applyLiveMove(m),extra=serverExtra===null?!!S._riftTraitExtraMove:!!serverExtra;
+  const analysis=classifyRoomMove(m,side),wasExtra=!!S.pendingExtra,result=applyLiveMove(m),queue=Array.isArray(serverExtra)?serverExtra:(S._riftIdolQueue||[]),extra=Array.isArray(serverExtra)?serverExtra.length>0:serverExtra===null?!!S._riftTraitExtraMove||queue.length>0:!!serverExtra;
   S._riftTraitExtraMove=false;
   addLog(result.label,side,analysis.quality,analysis.kind==='bad',staticEval(S.board),analysis.regret);
   if(send&&side===S.playerColor){const [,pay,kind]=qualityFor(analysis.regret);riftRoomRoundEarned+=pay;riftRoomGoodStreak=kind==='good'?riftRoomGoodStreak+1:0;}
   S.side=extra?side:(side==='w'?'b':'w');if(side==='b'&&!extra)S.stageMoves++;
-  S.pendingExtra=extra?{id:result.pieceId,type:'trait'}:null;
-  S.selected=extra?{x:result.to.x,y:result.to.y}:null;S.legal=extra?legalMoves(S.board,side,result.pieceId):[];
+  const extraQueue=Array.isArray(serverExtra)?serverExtra:queue;
+  if(extra&&extraQueue.length){const nextId=extraQueue[0],nextPiece=S.board.flat().find(piece=>piece?.id===nextId);S.pendingExtra={id:nextId,type:'idol',ids:extraQueue};S.selected=nextPiece?{x:nextPiece.x,y:nextPiece.y}:null;S.legal=nextPiece?legalMoves(S.board,side,nextId):[];}
+  else{S.pendingExtra=extra?{id:result.pieceId,type:'trait'}:null;S.selected=extra?{x:result.to.x,y:result.to.y}:null;S.legal=extra?legalMoves(S.board,side,result.pieceId):[];}
   S.statusText=extra?'특성 발동 · 한 번 더 움직이세요.':S.side===S.playerColor?'내 차례입니다.':'상대 차례입니다.';
   if(!extra){const king=findKing(S.board,side)?.p;if(king?.immobilized>0){king.immobilized--;const roster=(side==='w'?S.white:S.black).find(piece=>piece.id===king.id);if(roster)roster.immobilized=king.immobilized;}}
   S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now();
@@ -425,13 +446,13 @@ readyRoom=function(...args){
 function traitApplyRemoteAbility(message){
   const {side,action,x,y,targetX,targetY,toX,toY}=message,source=S.board?.[y]?.[x];if(!source)return;
   if(action==='sniper'){
-    const target=S.board[targetY]?.[targetX];if(!target)return;source.sniperUsedRound=S.round;if(target.hp>1)target.hp--;else S.board[targetY][targetX]=null;writeBack(S.board);
+    const target=S.board[targetY]?.[targetX];if(!target||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;source.sniperUsedRound=S.round;if(target.hp>1)target.hp--;else S.board[targetY][targetX]=null;if(target.kind==='q'&&target.ability==='empress'&&!S.board.flat().some(piece=>piece?.id===target.id))S._riftEmpressWinner=side;writeBack(S.board);
   }else if(action==='wizard'){
     const target=S.board[targetY]?.[targetX];if(!target||S.board[toY]?.[toX])return;S.board[targetY][targetX]=null;target.x=toX;target.y=toY;S.board[toY][toX]=target;writeBack(S.board);
   }else if(action==='mount'){
     const rider=S.board[targetY]?.[targetX];if(!rider)return;S.board[targetY][targetX]=null;source.rider=copyPiece(rider);source.rider.x=x;source.rider.y=y;writeBack(S.board);
   }
-  S.side=side==='w'?'b':'w';if(side==='b')S.stageMoves++;S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];if(message.clocks)resetRoundClocks(message.clocks);recordPosition();S.statusText='상대가 특수 능력을 사용했습니다.';if(checkRoomEnd())return;render();
+  S.side=side==='w'?'b':'w';if(side==='b')S.stageMoves++;S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];const kingWon=riftEndTurn(S.board,side);writeBack(S.board);if(message.clocks)resetRoundClocks(message.clocks);recordPosition();S.statusText='상대가 특수 능력을 사용했습니다.';riftFinishIfEmpressCaptured();if(kingWon){riftDeclareTraitWin(side,'진정한 왕이 15턴을 생존했습니다.');return;}if(checkRoomEnd())return;render();
 }
 const traitRoomMessageBeforeNewTraits=handleRoomMessage;
 handleRoomMessage=function(message){
@@ -449,30 +470,48 @@ riftPrepPayload=function(){
 };
 
 function traitPieceArt(piece){
-  const ability=piece?.ability;
+  const ability=piece?.ability;if(!ability)return '';
+  const ink='#101010', paper='#fff', red='#c8202d', common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
   const art={
-    charge:'<path d="M34 27q1-15 16-15t16 15l-5 5H39Z" fill="#c7c5bd" stroke="#34352d" stroke-width="3"/><path d="M36 27h28v5H36z" fill="#d9bd6d" stroke="#34352d" stroke-width="2.5"/><path d="M42 40 56 39 62 63 50 70 38 63Z" fill="#b9c5bd" stroke="#34352d" stroke-width="3"/><path d="M25 46 40 40 53 47 51 65 39 75 27 65Z" fill="#d4c28a" stroke="#34352d" stroke-width="3"/><path d="M39 45v24M29 56h20" stroke="#6b6045" stroke-width="3" stroke-linecap="round"/>',
-    claw:'<g fill="#d96e35" stroke="#512d20" stroke-width="2.8" stroke-linejoin="round"><ellipse cx="50" cy="58" rx="12" ry="8"/><path d="M39 57 29 51 24 42 29 39 36 46 43 48M61 57 71 51 76 42 71 39 64 46 57 48"/><path d="m24 42-6-2 2-6 7 3m49 5 6-2-2-6-7 3M43 65l-5 6m19-6 5 6"/></g>',
-    vanguard:'<path d="M27 67 30 10" stroke="#5e4631" stroke-width="3.5" stroke-linecap="round"/><path d="M31 12 67 19 51 31 31 27Z" fill="#d7b856" stroke="#493c28" stroke-width="2.5"/><path d="m40 18 8 1" stroke="#f5e5aa" stroke-width="2"/>',
-    'little-bishop':'<path d="m28 29 22-27 22 27-7 4H35Z" fill="#65558d" stroke="#30283e" stroke-width="3" stroke-linejoin="round"/><path d="M24 31h52v6H24z" fill="#d4bd79" stroke="#30283e" stroke-width="2.5"/><circle cx="50" cy="17" r="3" fill="#f3e6b1"/>',
-    bulldozer:'<g stroke="#343630" stroke-width="3" stroke-linejoin="round"><path d="M13 66h60l13 8-12 10H21Z" fill="#c3933c"/><path d="M13 66h-5v16h12" fill="#d9ba72"/><circle cx="31" cy="81" r="5" fill="#484b46"/><circle cx="61" cy="81" r="5" fill="#484b46"/></g>',
-    revolution:'<path d="M27 68 29 9" stroke="#56362e" stroke-width="3.5" stroke-linecap="round"/><path d="M30 11 71 17 51 30 30 26Z" fill="#bd303d" stroke="#551d26" stroke-width="2.7"/><path d="m38 17 7 1" stroke="#f7ddd0" stroke-width="2"/>',
-    billiard:'<circle cx="50" cy="21" r="13" fill="#17191a" stroke="#eee8d7" stroke-width="2.5"/><circle cx="50" cy="21" r="6" fill="#f4f0e4"/><text x="50" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#151719">8</text>',
-    windmill:'<g fill="#b99c5a" stroke="#473e2d" stroke-width="2.2" stroke-linejoin="round"><path d="M47 25 38 4 49 9 52 24ZM53 25 75 16 69 27 54 30ZM51 29 60 51 49 45 47 30ZM47 28 25 37 31 26 46 23Z"/><circle cx="50" cy="27" r="4" fill="#ead79f"/></g>',
-    sniper:'<g fill="#4a4d49" stroke="#1d211f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m26 66 9-11 33-28 5 5-30 33-12 9Z"/><path d="m67 28 10-9 4 4-9 10M31 62l-8-4-6 7 12 8M44 51l6 5-4 6-7-5"/><path d="m52 42 4-4" stroke="#c8c5b9" stroke-width="2"/></g>',
-    wizard:'<path d="M27 32 51 1 74 30 69 36H32Z" fill="#536890" stroke="#263147" stroke-width="3" stroke-linejoin="round"/><path d="M24 33h53v7H24z" fill="#d3b95f" stroke="#30302a" stroke-width="2.5"/><path d="m48 15 3 5 5 1-4 4 1 5-5-3-5 3 1-5-4-4 5-1Z" fill="#f0dc9a"/>',
-    fusion:'<g stroke="#302e29" stroke-width="2.4" stroke-linejoin="round"><path d="m25 32 12-23 12 22-5 4H29Z" fill="#ddd6bc"/><path d="m51 32 12-23 12 22-5 4H55Z" fill="#ddd6bc"/><path d="M28 35h20M54 35h20" stroke="#a58e59" stroke-width="3"/><path d="M49 23h4" stroke="#342f27" stroke-width="4"/></g>',
-    unicorn:'<path d="M58 39 76 8 70 42Z" fill="#e4cb76" stroke="#53462d" stroke-width="2.5" stroke-linejoin="round"/><path d="m65 30 5-8" stroke="#fff0bd" stroke-width="1.8"/>',
-    'assassin-knight':'<path d="M29 20Q45 4 71 18L77 37 62 34 54 28 47 39 32 36Z" fill="#41403c" fill-opacity=".94" stroke="#1e211f" stroke-width="3" stroke-linejoin="round"/><path d="m41 29 8-2m9 1 7 2" stroke="#e0c57e" stroke-width="2.5" stroke-linecap="round"/><path d="M38 17q14-9 28 0" fill="none" stroke="#8a877e" stroke-width="2"/>',
-    ring:'<g stroke="#34332f" stroke-width="3" stroke-linejoin="round"><path d="M29 21h42l-5 9H34Z" fill="#d5c89f"/><path d="M36 30h28l-4 42H40Z" fill="#c9c2b0"/><path d="M32 72h36l7 9H25Z" fill="#d8cda9"/><path d="M45 33v36m10-36v36" stroke="#817a6d" stroke-width="2"/><path d="M31 18 36 9h28l5 9Z" fill="#e2d8bc"/></g>'
+    charge:`<path ${common} fill="${paper}" d="M28 45 50 34 72 45 67 72 50 84 33 72Z"/><path ${common} fill="${paper}" d="M31 33q2-19 19-19t19 19l-6 5H37Z"/><path ${common} fill="${red}" d="M38 54h24v7H38z"/>`,
+    claw:`<g ${common} fill="${red}"><ellipse cx="50" cy="57" rx="14" ry="18"/><path fill="${paper}" d="M38 46 27 39 19 25 27 21 37 33 45 36M62 46 73 39 81 25 73 21 63 33 55 36"/><path d="m25 25-8-6 3-8 10 8m45 6 8-6-3-8-10 8"/><path fill="${paper}" d="m42 70-7 10m23-10 7 10"/></g>`,
+    vanguard:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 39 7-22 18-17-5Z"/>`,
+    'little-bishop':`<path ${common} fill="${red}" d="M25 48Q39 43 37 31Q34 20 29 15Q43 22 52 4Q58 19 73 13Q66 23 65 32Q64 43 77 48Q53 44 25 48Z"/><path ${common} fill="${paper}" d="M19 49Q49 42 81 49Q75 58 50 55Q27 57 19 49Z"/><path d="M36 38Q48 42 61 37" fill="none" stroke="${ink}" stroke-width="2.5"/>`,
+    bulldozer:`<g ${common} fill="${paper}"><path d="M13 67h54l15 12-9 9H20Z"/><path fill="${red}" d="M22 51h35l10 16H19Z"/><path d="M25 47h30V31H25Z"/><path d="m66 65 20 10-9 10H67Z"/><circle cx="31" cy="84" r="5"/><circle cx="61" cy="84" r="5"/></g>`,
+    revolution:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 39 7-22 18-17-5Z"/><path d="m41 20 12 2" stroke="${paper}" stroke-width="2.5"/>`,
+    billiard:`<circle cx="50" cy="50" r="39" fill="${ink}" stroke="${paper}" stroke-width="3"/><circle cx="50" cy="50" r="15" fill="${paper}"/><text x="50" y="57" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="${ink}">8</text>`,
+    windmill:`<g ${common} fill="${paper}" data-blades="plus"><path d="M44 7h12v31H44zM44 62h12v31H44zM7 44h31v12H7zM62 44h31v12H62z"/><circle cx="50" cy="50" r="9" fill="${red}"/></g>`,
+    sniper:`<g ${common} fill="${ink}"><path d="m13 73 10-11 39-37 8 8-37 39-13 10Z"/><path d="m59 27 17-18 8 8-18 17M22 63l-12-5-5 9 17 9M42 47l11 10-8 10-11-10"/><path d="m68 25 10-10" stroke="${paper}" stroke-width="2"/></g>`,
+    wizard:`<path ${common} fill="${ink}" d="M27 42Q38 39 43 27L34 10Q48 20 53 3Q57 21 75 12L64 30Q66 40 77 43Q51 39 27 42Z"/><path ${common} fill="${red}" d="M20 46Q50 39 80 46Q76 54 51 52Q29 54 20 46Z"/><path d="M38 34Q49 38 61 33" fill="none" stroke="${paper}" stroke-width="2.5"/>`,
+    fusion:`<text x="50" y="67" text-anchor="middle" font-family="Georgia,serif" font-size="48" font-weight="700" fill="${red}" stroke="${paper}" stroke-width="1.8" paint-order="stroke">S</text>`,
+    unicorn:`<g ${common} fill="${paper}"><path d="M22 77q5-19 3-35l10-22 19 9 13-10 13 13-8 17-14 5-5 23Z"/><path d="m57 25 21-22-10 31-12 4Z" fill="${red}"/><path d="M29 78h45"/></g><path d="m59 29 12-17" stroke="${ink}" stroke-width="2.5"/>`,
+    'assassin-knight':`<g ${common}><path fill="${red}" d="M32 27Q47 20 64 27L72 32Q51 37 28 32Z"/><path d="m30 29-9 4 7 4m42-5 8 4-8 3" fill="none" stroke="${ink}" stroke-width="3"/><path d="M39 30q11 3 22 0" fill="none" stroke="${paper}" stroke-width="2"/></g>`,
+    mount:`<g ${common}><path d="M24 27 45 12 67 25 64 51 29 49Z" fill="${paper}"/><path d="m24 29 20 5 22-8M29 42l35 1M34 19l1 31m23-26-4 27" fill="none" stroke="${ink}" stroke-width="3.5"/><path d="m45 13 8 3-5 7-8-2Z" fill="${red}"/><path d="M25 51h42" stroke="${red}" stroke-width="4"/></g>`,
+    ring:`<g ${common} fill="${paper}"><path d="M24 24h52l-7 12H31Z"/><path d="M34 36h32l-5 40H39Z"/><path d="M27 76h46l8 10H19Z"/><path d="M44 39v34m12-34v34" fill="none"/></g>`,
+    mace:`<g ${common} fill="${ink}"><path d="M46 40h9v49h-9z"/><path d="M28 38V19h12V8h22v11h12v19H62v11H40V38Z"/><path d="M24 89h53"/></g>`,
+    paladin:`<g ${common}><path fill="${paper}" d="M18 37h39v43H18Z"/><path fill="${paper}" d="M17 19h9v18h12V19h9v18H17Z"/><path fill="${red}" d="M39 29 58 36 55 58Q48 68 39 72 30 68 23 58L20 36Z"/><path d="M39 39v22M30 50h18" stroke="${paper}" stroke-width="5"/><path fill="${ink}" d="m70 14-7 48 8 5 8-5-6-48Z"/><path d="M59 34h26M64 67h16M24 80h28"/></g>`,
+    gate:`<g ${common}><path fill="${ink}" d="M20 88V14h60v74h-9V24H29v64Z"/><path fill="${red}" d="M34 77V35h32v42l-8-6-8 7-8-7Z"/><path d="M37 40 63 69M63 40 37 69" stroke="${paper}" stroke-width="3"/></g>`,
+    magnet:`<g ${common} fill="${paper}"><path d="M48 8h8v47h-8z"/><path d="M38 53h28l-4 15H42Z"/><path d="M50 68h4v22h-4z"/><path fill="${red}" d="m60 16-14 22h10l-8 15 21-26H58Z"/></g>`,
+    horse:`<g ${common} fill="${paper}"><path d="M22 77q5-19 3-35l10-22 19 9 13-10 13 13-8 17-14 5-5 23Z"/><path fill="${red}" d="M35 24 46 8l13 13-8 10Z"/><path d="M29 78h45"/></g>`,
+    idol:`<g ${common} fill="${ink}"><path d="M42 11h16v46H42z"/><path d="M35 11q0-17 15-17t15 17Z" fill="${red}"/><path d="M31 57h38v10H31zM46 67h10v21H46z"/><path d="M36 88h30"/></g>`,
+    empress:`<g ${common} fill="${paper}"><path d="M50 9 59 22 75 17 70 34q-20 9-40 0l-5-17 16 5Z"/><path fill="${red}" d="M34 36h32l10 44H24Z"/><path d="M42 36 50 49 58 36M50 49v28" fill="none"/></g>`,
+    goddess:`<g ${common} fill="${paper}"><path d="M50 17 70 25 66 79 50 91 34 79 30 25Z"/><path fill="${red}" d="M42 22 50 8 58 22 54 32H46Z"/><path d="M34 36 5 9q1 38 29 57M66 36 95 9q-1 38-29 57" fill="none" stroke-width="5"/></g>`,
+    growth:`<g ${common} fill="${paper}"><path d="M32 67q2-18 18-18t18 18l-7 7H39Z"/><path d="M24 79h52v10H24Z"/><path d="M42 47q1-12 8-12t8 12" fill="none"/><path d="M46 29h8v8h-8Z" fill="${red}"/></g>`,
+    general:`<g ${common} fill="${paper}"><path d="M32 26q2-13 18-13t18 13l-5 6H37Z"/><path d="M40 34q10 7 20 0v12q-10 15-20 0Z" fill="${ink}"/><path d="M25 78h50v10H25Z"/><path d="M43 42v5m14-5v5" stroke="${paper}"/></g>`,
+    democracy:`<g ${common} fill="${paper}"><path d="M30 27q3-14 20-14t20 14l-7 6H37Z"/><path fill="${ink}" d="M28 38h44v41H28Z"/><path d="m44 38 6 11 6-11M50 49v29"/><path d="M21 82h58v7H21Z"/></g>`,
+    'true-king':`<g ${common} fill="${paper}"><path d="M35 31 28 8l15 13 7-17 7 17L72 8l-7 23q-15 9-30 0Z"/><path d="M26 78h48v10H26Z"/><path d="M36 39h28v32H36Z"/></g>`
   };
-  if(ability==='ring'){
-    const svg=`<svg class="trait-piece-art trait-piece-art-pillar" viewBox="0 0 100 100" aria-hidden="true">${art.ring}</svg>`;
-    return svg;
+  if(ability==='true-king'||ability==='goddess'&&!piece.goddessAwake)return '';
+  let detail=art[ability], replace=['claw','bulldozer','billiard','sniper','windmill','mace','gate','magnet','idol','horse','growth','democracy'].includes(ability);
+  if(ability==='windmill'){
+    const diagonal=piece.windmillLastAxis==='diagonal';
+    detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;replace=true;
   }
-  const detail=art[ability];
+  if(ability==='goddess'&&piece.goddessAwake){detail=art.goddess;replace=true;}
+  if(ability==='horse'||ability==='general'||ability==='empress'||ability==='paladin'||ability==='little-bishop'||ability==='revolution'||ability==='vanguard'||ability==='charge'||ability==='unicorn'||ability==='ring'||ability==='mace'||ability==='magnet'||ability==='gate')replace=true;
+  if(ability==='ring')return `<svg class="trait-piece-art trait-piece-art-pillar trait-art-replace" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
   if(!detail)return '';
-  return `<svg class="trait-piece-art" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
+  return `<svg class="trait-piece-art${replace?' trait-art-replace':''}" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
 }
 const traitRenderBoardBeforeArtwork=renderBoard;
 renderBoard=function(...args){
@@ -484,6 +523,7 @@ renderBoard=function(...args){
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
+    glyph.classList.toggle('trait-art-replaced',!!traitPieceArt(piece).includes('trait-art-replace'));
     const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const art=traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
     if(piece.rider)glyph.classList.add('has-rider');else glyph.classList.remove('has-rider');
@@ -496,6 +536,17 @@ renderBoard=function(...args){
   }
   return result;
 };
+
+// The free test bench exposes the same hover-only trait descriptions as multiplayer.
+document.addEventListener('pointermove',event=>{
+  if(S.mode!=='sandbox'||event.buttons||activeDrag){return;}
+  const square=event.target.closest('#board .sq');
+  if(!square){riftHideAbilityTooltip();return;}
+  const pos=squareIndex(square.getAttribute('aria-label')),piece=pos&&S.board?.[pos.y]?.[pos.x];
+  if(!piece?.ability){riftHideAbilityTooltip();return;}
+  if(riftTooltipUnitId!==piece.id||riftAbilityTooltip.hidden)riftShowAbilityTooltip(piece,event);
+  else{const left=Math.min(event.clientX+14,window.innerWidth-riftAbilityTooltip.offsetWidth-12),top=Math.min(event.clientY+14,window.innerHeight-riftAbilityTooltip.offsetHeight-12);riftAbilityTooltip.style.left=`${Math.max(12,left)}px`;riftAbilityTooltip.style.top=`${Math.max(12,top)}px`;}
+});
 
 function traitBuildSandbox(){
   if(roomSocket){roomSocket.close();roomSocket=null;}
@@ -547,6 +598,211 @@ setGameVolume=function(level){
     audio.volume=riftVolumeRatio();if(next===0){audio.pause();try{audio.currentTime=0;}catch{}}
   }
   riftSyncVolumeControl();
+};
+
+// Rook, queen and king traits share these client rules in the engine, sandbox and room board.
+const riftBasePseudoAfterCurrentTraits=pseudo;
+pseudo=function(board,x,y){
+  const piece=board?.[y]?.[x];if(!piece)return[];
+  if(piece.kind==='k'&&piece.ability==='true-king')return[];
+  if(piece.kind==='k'&&piece.ability==='growth'&&!(piece.growthMoves||[]).length)return[];
+  if(piece.kind==='q'&&piece.ability==='horse'&&(piece.horseStep||0)%2===1){
+    return KNIGHT_DIRS.map(([dx,dy])=>({fx:x,fy:y,tx:x+dx,ty:y+dy})).filter(move=>inside(move.tx,move.ty)&&(!board[move.ty][move.tx]||board[move.ty][move.tx].color!==piece.color&&!board[move.ty][move.tx].isRoyal));
+  }
+  let moves=riftBasePseudoAfterCurrentTraits(board,x,y);
+  if(piece.kind==='k'&&piece.ability==='growth')for(const kind of piece.growthMoves||[]){
+    const proxy=cloneBoard(board);proxy[y][x].kind=kind;proxy[y][x].ability=null;proxy[y][x].isRoyal=false;
+    moves.push(...riftBasePseudoAfterCurrentTraits(proxy,x,y).map(move=>({...move,fx:x,fy:y,growthMove:true})));
+  }
+  if(piece.kind==='r'&&piece.ability==='mace')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=3);
+  if(piece.kind==='q'&&piece.ability==='idol')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=2);
+  if(piece.kind==='q'&&piece.ability==='goddess')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=3);
+  if(piece.kind==='k'&&piece.ability==='general'&&!inCheck(board,piece.color)){
+    const homeY=piece.color==='w'?0:7;
+    if(y===homeY&&x===4){for(let tx=5;tx<8;tx++){const partner=board[y][tx];if(partner&&partner.color===piece.color&&[...Array(tx-x-1)].every((_,index)=>!board[y][x+index+1]))moves.push({fx:x,fy:y,tx,ty:y,generalCastle:true});}}
+  }
+  if(piece.star>=2){const king=board.flat().find(unit=>unit?.kind==='k'&&unit.color===piece.color&&unit.ability==='growth');if(king)moves.push({fx:x,fy:y,tx:king.x,ty:king.y,feed:true});}
+  return moves;
+};
+
+function riftProtectedKingSide(board,color){
+  return board.flat().some(piece=>piece?.color===color&&((piece.kind==='k'&&piece.ability==='democracy')||(piece.kind==='q'&&piece.ability==='empress')));
+}
+function riftInSanctuary(board,color,x,y){return board.flat().some(rook=>rook?.kind==='r'&&rook.ability==='paladin'&&rook.color!==color&&Math.abs(rook.x-x)+Math.abs(rook.y-y)===1);}
+const riftBaseLegalAfterCurrentTraits=legalMoves;
+legalMoves=function(board,color,onlyId=null){
+  let moves=riftBaseLegalAfterCurrentTraits(board,color,onlyId);
+  const pieces=board.flat().filter(Boolean);
+  moves=moves.filter(move=>{
+    const source=board[move.fy][move.fx],target=board[move.ty][move.tx];
+    if(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&source.color!==target.color)return false;
+    if(target?.kind==='r'&&target.ability==='paladin'&&source.color!==target.color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))return false;
+    if(riftInSanctuary(board,color,move.fx,move.fy)&&!riftInSanctuary(board,color,move.tx,move.ty))return false;
+    if(riftInSanctuary(board,color,move.tx,move.ty))return false;
+    return true;
+  });
+  if(riftProtectedKingSide(board,color)&&inCheck(board,color)){
+    const pseudoMoves=pieces.filter(piece=>piece.color===color).flatMap(piece=>pseudo(board,piece.x,piece.y));
+    moves=pseudoMoves.filter(move=>{const target=board[move.ty][move.tx];return !(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&target.color!==color)&&!(target?.kind==='r'&&target.ability==='paladin'&&target.color!==color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))&&!riftInSanctuary(board,color,move.tx,move.ty)&&!(riftInSanctuary(board,color,move.fx,move.fy)&&!riftInSanctuary(board,color,move.tx,move.ty));});
+  }
+  return moves;
+};
+
+function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
+function riftMagnetStrike(board,color){
+  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color&&!piece.magnetUsed);
+  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
+    const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;
+    const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);if(dx&&dy)continue;
+    let x=a.x+dx,y=a.y+dy;while(x!==b.x||y!==b.y){riftStrike(board,x,y,color);x+=dx;y+=dy;}
+    a.magnetUsed=b.magnetUsed=true;
+  }
+}
+const riftApplyBeforeGrandTraits=applyMove;
+applyMove=function(board,move){
+  if(move.feed){
+    const next=cloneBoard(board),feeder=next[move.fy][move.fx],king=next[move.ty][move.tx];
+    if(!feeder||feeder.color!==king?.color||feeder.star<2||king.ability!=='growth')return next;
+    next[move.fy][move.fx]=null;king.growthMoves=[...new Set([...(king.growthMoves||[]),feeder.kind])];king.growthSize=(king.growthSize||0)+1;king.hasMoved=true;return next;
+  }
+  if(move.generalCastle){
+    const next=cloneBoard(board),king=next[move.fy][move.fx],partner=next[move.ty][move.tx];
+    if(king?.ability!=='general'||partner?.color!==king.color)return next;
+    next[move.fy][move.fx]=partner;next[move.ty][move.tx]=king;partner.x=move.fx;partner.y=move.fy;king.x=move.tx;king.y=move.ty;king.hasMoved=partner.hasMoved=true;return next;
+  }
+  const moving=board[move.fy]?.[move.fx],before={x:move.fx,y:move.fy},next=riftApplyBeforeGrandTraits(board,move),piece=next.flat().find(unit=>unit?.id===moving?.id);
+  if(piece?.kind==='b'&&piece.ability==='windmill')piece.windmillLastAxis=move.fx===move.tx||move.fy===move.ty?'orthogonal':'diagonal';
+  if(piece?.kind==='q'&&piece.ability==='horse')piece.horseStep=((piece.horseStep||0)+1)%2;
+  if(piece?.kind==='r'&&piece.ability==='mace'){
+    piece.maceMoves=(piece.maceMoves||0)+1;
+    if(piece.maceMoves%2===0){const dx=Math.sign(move.tx-before.x),dy=Math.sign(move.ty-before.y);riftStrike(next,move.tx+dx,move.ty+dy,piece.color);riftStrike(next,move.tx-dx,move.ty-dy,piece.color);}
+  }
+  riftMagnetStrike(next,piece?.color);
+  return next;
+};
+
+function riftEndTurn(board,color){
+  let trueKingWins=false;
+  for(const piece of board.flat().filter(unit=>unit?.color===color)){
+    if(piece.kind==='q'&&piece.ability==='goddess'){
+      piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10)piece.goddessAwake=true;
+    }
+    if(piece.kind==='k'&&piece.ability==='true-king'){piece.trueKingTurns=(piece.trueKingTurns||0)+1;if(piece.trueKingTurns>=15)trueKingWins=true;}
+    if(piece.kind==='r'&&piece.ability==='gate'&&(piece.x===0||piece.x===7)&&(piece.y===0||piece.y===7)){
+      piece.gateTurnCount=(piece.gateTurnCount||0)+1;
+      const rows=color==='w'?[0,1,2,3]:[4,5,6,7],empty=[];for(const y of rows)for(let x=0;x<8;x++)if(!board[y][x])empty.push({x,y});
+      if(empty.length){let seed=piece.id.length*37+piece.gateTurnCount*71+(S.round||1)*13;for(const ch of piece.id)seed=(seed*33+ch.charCodeAt(0))>>>0;const at=empty[seed%empty.length],spawn={id:`${color}_gate_${seed.toString(36)}_${piece.gateTurnCount}`,color,kind:'p',x:at.x,y:at.y,home:{x:at.x,y:at.y},origin:{x:at.x,y:at.y},star:1,hp:1,maxHp:1,ability:null,isRoyal:false,hasMoved:false,alive:true,inField:true,summonedByGate:true};board[at.y][at.x]=spawn;const roster=color==='w'?S.white:S.black;if(!roster.some(unit=>unit.id===spawn.id))roster.push(copyPiece(spawn));}
+    }
+  }
+  return trueKingWins;
+}
+function riftDeclareTraitWin(color,reason){if(S.mode==='sandbox')return;const owner=S.gameMode==='multi'?S.playerColor:'w';S.mode='finished';S.finish={outcome:color===owner?'win':'loss',reason};S.selected=null;S.legal=[];showFinal();}
+const riftIsCheckmateBeforeGrandTraits=isCheckmate;
+isCheckmate=function(board,color){return riftProtectedKingSide(board,color)?false:riftIsCheckmateBeforeGrandTraits(board,color);};
+const riftFinishRulesBeforeGrandTraits=finishByRules;
+finishByRules=function(...args){if(riftProtectedKingSide(S.board,S.side)&&!legalMoves(S.board,S.side).length)return false;return riftFinishRulesBeforeGrandTraits(...args);};
+
+const riftApplyLiveBeforeGrandTraits=applyLiveMove;
+applyLiveMove=function(move){
+  const mover=S.board[move.fy][move.fx],target=move.ep?S.board[move.fy][move.tx]:S.board[move.ty][move.tx];
+  const empresses=new Map(S.board.flat().filter(piece=>piece?.kind==='q'&&piece.ability==='empress').map(piece=>[piece.id,piece.color]));
+  const result=riftApplyLiveBeforeGrandTraits(move);
+  if(mover?.kind==='q'&&mover.ability==='idol'){
+    const queen=S.board.flat().find(piece=>piece?.id===mover.id);
+    const movable=new Set(legalMoves(S.board,queen?.color||mover.color).map(move=>S.board[move.fy][move.fx]?.id));
+    S._riftIdolQueue=queen?S.board.flat().filter(piece=>piece?.color===queen.color&&piece.id!==queen.id&&Math.max(Math.abs(piece.x-queen.x),Math.abs(piece.y-queen.y))===1&&movable.has(piece.id)).map(piece=>piece.id):[];
+  }else if(S.pendingExtra?.type==='idol')S._riftIdolQueue=(S._riftIdolQueue||[]).filter(id=>id!==mover?.id);
+  for(const [id,color] of empresses)if(!S.board.flat().some(piece=>piece?.id===id))S._riftEmpressWinner=mover?.color||color;
+  return result;
+};
+
+function riftFinishIfEmpressCaptured(){
+  const winner=S._riftEmpressWinner;if(!winner)return;S._riftEmpressWinner=null;
+  const reason='황후 퀸이 잡혔습니다.';
+  if(S.mode==='finished'){const owner=S.gameMode==='multi'?S.playerColor:'w';S.finish={outcome:winner===owner?'win':'loss',reason};showFinal();}
+  else riftDeclareTraitWin(winner,reason);
+}
+const riftMoveBeforeEmpressEnd=moveSelected;
+moveSelected=function(...args){const result=riftMoveBeforeEmpressEnd(...args);riftFinishIfEmpressCaptured();return result;};
+
+const riftCompleteBeforeGrandTraits=completePlayerTurn;
+completePlayerTurn=function(...args){
+  if(S.mode==='battle'&&Array.isArray(S._riftIdolQueue)&&S._riftIdolQueue.length){
+    let id=null;while(S._riftIdolQueue.length&&!id){const next=S._riftIdolQueue.shift(),piece=S.board.flat().find(unit=>unit?.id===next);if(piece&&legalMoves(S.board,'w',next).length)id=next;}
+    if(id){const piece=S.board.flat().find(unit=>unit?.id===id);S._riftIdolQueue.unshift(id);S.pendingExtra={id,type:'idol'};S.selected={x:piece.x,y:piece.y};S.legal=legalMoves(S.board,'w',id);S.statusText='아이돌 영역 · 아군 기물을 한 번씩 움직이세요.';render();return;}
+  }
+  const beforeSide=S.side,result=riftCompleteBeforeGrandTraits(...args);
+  if(S.mode==='battle'&&beforeSide==='w'&&S.side==='b'){const won=riftEndTurn(S.board,'w');writeBack(S.board);if(won)riftDeclareTraitWin('w','진정한 왕이 15턴을 생존했습니다.');}
+  return result;
+};
+
+const riftBotTurnBeforeGrandTraits=botTurn;
+botTurn=function(...args){
+  const result=riftBotTurnBeforeGrandTraits(...args);
+  riftFinishIfEmpressCaptured();
+  if(S.mode==='battle'&&S.side==='w'&&S._riftIdolQueue?.length){let queue=[...S._riftIdolQueue];S._riftIdolQueue=[];while(queue.length){const id=queue.shift(),piece=S.board.flat().find(unit=>unit?.id===id);if(!piece)continue;const moves=legalMoves(S.board,'b',id);if(!moves.length)continue;const move=chooseBotMove(moves),bonus=applyLiveMove(move);addLog(bonus.label,'b','아이돌 영역',false,staticEval(S.board),null);if(S._riftIdolQueue?.length){queue.push(...S._riftIdolQueue.filter(next=>!queue.includes(next)));S._riftIdolQueue=[];}if(isCheckmate(S.board,'w')){finishCheckmate('w');break;}}}
+  if(S.mode==='battle'&&S.side==='w'){const won=riftEndTurn(S.board,'b');writeBack(S.board);if(won)riftDeclareTraitWin('b','상대의 진정한 왕이 15턴을 생존했습니다.');}
+  return result;
+};
+
+const riftFieldCostBeforeGate=fieldCost;
+fieldCost=function(){return riftFieldCostBeforeGate()-S.white.filter(piece=>piece.alive&&piece.inField&&piece.summonedByGate).reduce((sum,piece)=>sum+cost(piece),0);};
+
+const riftRoomMoveBeforeGrandTraits=applyRoomMove;
+applyRoomMove=function(move,side,send,serverExtra=null){
+  if(S.mode!=='roomBattle')return riftRoomMoveBeforeGrandTraits(move,side,send,serverExtra);
+  const mover=S.board?.[move.fy]?.[move.fx],previousIncoming=S.riftIncomingExtra;
+  if(S.pendingExtra)S.riftIncomingExtra=true;
+  if(mover?.kind==='q'&&mover.ability==='idol'&&serverExtra===null){const preview=applyMove(S.board,move),queen=preview.flat().find(piece=>piece?.id===mover.id),movable=new Set(legalMoves(preview,side).map(candidate=>preview[candidate.fy][candidate.fx]?.id));if(queen&&preview.flat().some(piece=>piece?.color===side&&piece.id!==queen.id&&Math.max(Math.abs(piece.x-queen.x),Math.abs(piece.y-queen.y))===1&&movable.has(piece.id)))S.riftIncomingExtra=true;}
+  const result=riftRoomMoveBeforeGrandTraits(move,side,send,serverExtra);S.riftIncomingExtra=previousIncoming;
+  riftFinishIfEmpressCaptured();
+  const extra=!!S.pendingExtra||S.side===side;
+  if(!extra){riftEndTurn(S.board,side);writeBack(S.board);}
+  return result;
+};
+
+const riftRoomMessageBeforeGrandTraits=handleRoomMessage;
+handleRoomMessage=function(message){
+  if(message?.type==='move'&&S.mode==='roomBattle'){const previous=S.riftIncomingExtra;S.riftIncomingExtra=!!message.extra;if(message.clocks)resetRoundClocks(message.clocks);try{const result=applyRoomMove(message.move,message.side,false,message.extraIds||!!message.extra);S.clockRound=S.round;S.clockActiveSide=S.side;S.clockTurnStartedAt=Date.now();return result;}finally{S.riftIncomingExtra=previous;}}
+  return riftRoomMessageBeforeGrandTraits(message);
+};
+
+const riftClickSquareBeforeGrandTraits=clickSquare;
+clickSquare=function(x,y){
+  const sandbox=S.mode==='sandbox',oldSide=S.side,selected=S.selected&&typeof S.selected==='object'?S.board?.[S.selected.y]?.[S.selected.x]:null,isMove=sandbox&&selected&&S.legal?.some(move=>move.tx===x&&move.ty===y),mover=isMove?selected:null;
+  const result=riftClickSquareBeforeGrandTraits(x,y);
+  if(sandbox&&mover&&S.side!==oldSide){
+    if(mover.kind==='q'&&mover.ability==='idol'){
+      const queen=S.board.flat().find(piece=>piece?.id===mover.id),movable=new Set(legalMoves(S.board,oldSide).map(move=>S.board[move.fy][move.fx]?.id));S._riftIdolQueue=queen?S.board.flat().filter(piece=>piece?.color===queen.color&&piece.id!==queen.id&&Math.max(Math.abs(piece.x-queen.x),Math.abs(piece.y-queen.y))===1&&movable.has(piece.id)).map(piece=>piece.id):[];
+    }else if(S._riftIdolQueue?.length)S._riftIdolQueue=S._riftIdolQueue.filter(id=>id!==mover.id);
+    if(S._riftIdolQueue?.length){let id=null,piece=null;while(S._riftIdolQueue.length&&!id){const next=S._riftIdolQueue.shift(),candidate=S.board.flat().find(unit=>unit?.id===next);if(candidate&&legalMoves(S.board,oldSide,next).length){id=next;piece=candidate;}}if(id){S._riftIdolQueue.unshift(id);S.side=oldSide;S.selected=piece;S.legal=legalMoves(S.board,oldSide,id);render();return result;}}
+    S._riftIdolQueue=[];const won=riftEndTurn(S.board,oldSide);writeBack(S.board);if(won)riftDeclareTraitWin(oldSide,'진정한 왕이 15턴을 생존했습니다.');render();
+  }
+  return result;
+};
+
+const riftTraitRenderBeforeFinalArt=renderBoard;
+renderBoard=function(...args){
+  const result=riftTraitRenderBeforeFinalArt(...args);
+  for(const cell of $('board').children)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field');
+  for(const cell of $('board').children){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;const icon=art.querySelector('[data-blades]');if(icon){icon.innerHTML=piece.windmillLastAxis==='diagonal'?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>';}
+    if(piece.ability==='goddess'&&piece.goddessAwake){const glyph=cell.querySelector('.piece');glyph?.classList.add('trait-art-replaced');}
+    if(piece.ability==='growth'&&piece.growthSize){art.style.transform=`scale(${Math.min(1.25,0.72+piece.growthSize*0.1)})`;}
+  }
+  for(const piece of S.board.flat().filter(Boolean)){
+    if(piece.kind==='q'&&piece.ability==='idol'||piece.kind==='r'&&piece.ability==='paladin')for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=piece.x+dx,y=piece.y+dy;if(inside(x,y))$('board').querySelector(`[aria-label="${coord(x,y)}"]`)?.classList.add(piece.ability==='idol'?'idol-zone':'sanctuary-zone');}
+  }
+  const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&!piece.magnetUsed);
+  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);for(let x=a.x+dx,y=a.y+dy;x!==b.x||y!==b.y;x+=dx,y+=dy)if(inside(x,y))$('board').querySelector(`[aria-label="${coord(x,y)}"]`)?.classList.add('magnet-field');}
+  return result;
+};
+
+attacked=function(board,x,y,byColor){
+  const targetTeam=byColor==='w'?'b':'w';
+  if(riftInSanctuary(board,targetTeam,x,y))return false;
+  const test=cloneBoard(board);for(const row of test)for(const piece of row)if(piece?.kind==='k'){piece.ability=null;piece.hasMoved=true;}
+  test[y][x]={id:'__rift_attack_target__',color:targetTeam,kind:'decoy',x,y,star:1,hp:1,maxHp:1,isRoyal:false,ability:null};
+  return test.some((row,sy)=>row.some((piece,sx)=>piece?.color===byColor&&pseudo(test,sx,sy).some(move=>move.tx===x&&move.ty===y)));
 };
 playChessComSound=function(name){
   if(riftVolumeLevel===0)return;

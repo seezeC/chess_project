@@ -253,6 +253,9 @@ function riftDecodeRoomArmy(raw, color) {
       inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y },captureCount:saved.captureCount||0,
       windmillStep:saved.windmillStep||0,sniperUsedRound:saved.sniperUsedRound||0,madKnightActive:!!saved.madKnightActive,
       fusionActive:!!saved.fusionActive,ephemeral:!!saved.ephemeral,revolutionSpawned:!!saved.revolutionSpawned,
+      windmillLastAxis:saved.windmillLastAxis==='diagonal'?'diagonal':'orthogonal',maceMoves:saved.maceMoves||0,horseStep:saved.horseStep||0,
+      goddessTurns:saved.goddessTurns||0,goddessAwake:!!saved.goddessAwake,gateTurnCount:saved.gateTurnCount||0,magnetUsed:!!saved.magnetUsed,
+      trueKingTurns:saved.trueKingTurns||0,growthMoves:Array.isArray(saved.growthMoves)?saved.growthMoves:[],growthSize:saved.growthSize||0,summonedByGate:!!saved.summonedByGate,
       rider:saved.rider?{...saved.rider,home:{x,y},origin:{x,y}}:undefined
     });
   });
@@ -427,7 +430,7 @@ function riftRoomExtraType(piece, move, captured) {
 
 const riftOriginalRoomEndCheck = checkRoomEnd;
 checkRoomEnd = function (...args) {
-  if (S.riftSuppressRoomEnd) return false;
+  if (S.riftSuppressRoomEnd||S.riftIncomingExtra) return false;
   return riftOriginalRoomEndCheck(...args);
 };
 
@@ -729,7 +732,7 @@ let riftHoverBlockedUnitId=null,riftTooltipUnitId=null;
 function riftHideAbilityTooltip(){riftAbilityTooltip.hidden=true;riftTooltipUnitId=null}
 function riftShowAbilityTooltip(piece,event){
   const ability=ABILITY_OPTIONS[piece.kind]?.find(option=>option[0]===piece.ability);if(!ability){riftHideAbilityTooltip();return}
-  riftTooltipName.textContent=ability[1];riftTooltipDescription.textContent=ability[2];riftAbilityTooltip.hidden=false;riftTooltipUnitId=piece.id;
+  riftTooltipEyebrow.textContent=S.mode==='sandbox'?'특성 설명':'상대 3성 특성';riftTooltipName.textContent=ability[1];riftTooltipDescription.textContent=ability[2];riftAbilityTooltip.hidden=false;riftTooltipUnitId=piece.id;
   const left=Math.min(event.clientX+14,window.innerWidth-riftAbilityTooltip.offsetWidth-12),top=Math.min(event.clientY+14,window.innerHeight-riftAbilityTooltip.offsetHeight-12);
   riftAbilityTooltip.style.left=`${Math.max(12,left)}px`;riftAbilityTooltip.style.top=`${Math.max(12,top)}px`;
 }
@@ -1250,3 +1253,4 @@ render=function(...args){
 };
 freshOffers();
 render();
+
