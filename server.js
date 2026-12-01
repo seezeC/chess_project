@@ -563,7 +563,7 @@ function roomEndSideTurn(game,color){
     if(piece.kind==='r'&&piece.ability==='gate'&&(piece.x===0||piece.x===7)&&(piece.y===0||piece.y===7)){
       piece.gateTurnCount=(piece.gateTurnCount||0)+1;
       const rows=color==='w'?[0,1,2,3]:[4,5,6,7],empty=[];for(const y of rows)for(let x=0;x<8;x++)if(!game.board[y][x])empty.push({x,y});
-      if(empty.length){let seed=piece.id.length*37+piece.gateTurnCount*71+(game.round||1)*13;for(const ch of piece.id)seed=(seed*33+ch.charCodeAt(0))>>>0;const at=empty[seed%empty.length];game.board[at.y][at.x]={id:`${color}_gate_${seed.toString(36)}_${piece.gateTurnCount}`,color,kind:'p',x:at.x,y:at.y,star:1,hp:1,maxHp:1,ability:null,isRoyal:false,hasMoved:false,alive:true,inField:true};}
+      if(empty.length){let seed=piece.id.length*37+piece.gateTurnCount*71+(game.round||1)*13;for(const ch of piece.id)seed=(seed*33+ch.charCodeAt(0))>>>0;const at=empty[seed%empty.length];game.board[at.y][at.x]={id:`${color}_gate_${seed.toString(36)}_${piece.gateTurnCount}`,color,kind:'p',x:at.x,y:at.y,star:1,hp:1,maxHp:1,ability:null,isRoyal:false,hasMoved:false,alive:true,inField:true,summonedByGate:true};}
     }
   }
   return trueKingWins?color:null;

@@ -696,7 +696,7 @@ function riftEndTurn(board,color){
   }
   return trueKingWins;
 }
-function riftDeclareTraitWin(color,reason){if(S.mode==='sandbox')return;const owner=S.gameMode==='multi'?S.playerColor:'w';S.mode='finished';S.finish={outcome:color===owner?'win':'loss',reason};S.selected=null;S.legal=[];showFinal();}
+function riftDeclareTraitWin(color,reason){if(S.mode==='sandbox')return;const owner=S.playerColor||'w';S.mode='finished';S.finish={outcome:color===owner?'win':'loss',reason};S.selected=null;S.legal=[];showFinal();}
 const riftIsCheckmateBeforeGrandTraits=isCheckmate;
 isCheckmate=function(board,color){return riftProtectedKingSide(board,color)?false:riftIsCheckmateBeforeGrandTraits(board,color);};
 const riftFinishRulesBeforeGrandTraits=finishByRules;
