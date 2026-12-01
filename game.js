@@ -503,11 +503,15 @@ botPlaceBench=function(){
     S.board[slot.y][slot.x]=copyPiece(piece);
   }
 };
+const COMMONS_PIECE_PREFIXES={
+  p:{d:'c/c7',l:'4/45'},n:{d:'e/ef',l:'7/70'},b:{d:'9/98',l:'b/b1'},
+  r:{d:'f/ff',l:'7/72'},q:{d:'4/47',l:'1/15'},k:{d:'f/f0',l:'4/42'}
+};
 function commonsPieceUrl(kind,color){
   const imageKind=kind==='decoy'?'k':kind;
-  if(!['p','n','b','r','q','k'].includes(imageKind))return null;
-  const side=color==='w'?'l':'d';
-  return `https://commons.wikimedia.org/wiki/Special:FilePath/Chess_${imageKind}${side}t45.svg`;
+  const side=color==='w'?'l':'d',prefix=COMMONS_PIECE_PREFIXES[imageKind]?.[side];
+  if(!prefix)return null;
+  return `https://upload.wikimedia.org/wikipedia/commons/${prefix}/Chess_${imageKind}${side}t45.svg`;
 }
 function putPieceArtwork(container,kind,color){
   const src=commonsPieceUrl(kind,color);if(!src)return false;
