@@ -378,7 +378,7 @@ clickSquare=function(x,y){
       S.board[y][x]=copyPiece(piece);S.traitPlacement=null;S.selected=null;
       if(kind==='p'&&star===3&&ability==='revolution')traitTryRevolution(color);
       else if(kind==='p'&&star===2)traitTryRevolution(color);
-      $('traitPlaceHint').textContent='기물이 놓였습니다. 다음 기물을 골라 보드에서 눌러 배치하세요.';render();return;
+      render();return;
     }
     if(S.selected){
       const moves=S.legal.filter(move=>move.tx===x&&move.ty===y);
@@ -448,10 +448,31 @@ riftPrepPayload=function(){
   payload.revolutionActive=!!S.revolutionActive;return payload;
 };
 
-function traitArtworkBadge(piece){
-  const icons={charge:'🛡️',claw:'🦀',vanguard:'⚑','little-bishop':'🎩',bulldozer:'🚜',revolution:'🚩',billiard:'🎱',windmill:'⚙️',sniper:'🔫',wizard:'🎩',fusion:'♗♗',backstep:'↶',unicorn:'🦄','assassin-knight':'🥷',ring:'🏛️',fortify:'🏰',cannon:'◉',assassin:'☠️',abduct:'🌀',zombie:'🧟',schrodinger:'◇'};
-  if(piece.ability==='mad-knight')return '';
-  return icons[piece.ability]||'';
+function traitPieceArt(piece){
+  const ability=piece?.ability;
+  const art={
+    charge:'<path d="M25 46 40 40 53 47 51 65 39 75 27 65Z" fill="#d4c28a" stroke="#34352d" stroke-width="3"/><path d="M39 45v24M29 56h20" stroke="#6b6045" stroke-width="3" stroke-linecap="round"/>',
+    claw:'<g fill="#d96e35" stroke="#512d20" stroke-width="2.8" stroke-linejoin="round"><ellipse cx="50" cy="58" rx="12" ry="8"/><path d="M39 57 29 51 24 42 29 39 36 46 43 48M61 57 71 51 76 42 71 39 64 46 57 48"/><path d="m24 42-6-2 2-6 7 3m49 5 6-2-2-6-7 3M43 65l-5 6m19-6 5 6"/></g>',
+    vanguard:'<path d="M27 67 30 10" stroke="#5e4631" stroke-width="3.5" stroke-linecap="round"/><path d="M31 12 67 19 51 31 31 27Z" fill="#d7b856" stroke="#493c28" stroke-width="2.5"/><path d="m40 18 8 1" stroke="#f5e5aa" stroke-width="2"/>',
+    'little-bishop':'<path d="m28 29 22-27 22 27-7 4H35Z" fill="#65558d" stroke="#30283e" stroke-width="3" stroke-linejoin="round"/><path d="M24 31h52v6H24z" fill="#d4bd79" stroke="#30283e" stroke-width="2.5"/><circle cx="50" cy="17" r="3" fill="#f3e6b1"/>',
+    bulldozer:'<g stroke="#343630" stroke-width="3" stroke-linejoin="round"><path d="M13 66h60l13 8-12 10H21Z" fill="#c3933c"/><path d="M13 66h-5v16h12" fill="#d9ba72"/><circle cx="31" cy="81" r="5" fill="#484b46"/><circle cx="61" cy="81" r="5" fill="#484b46"/></g>',
+    revolution:'<path d="M27 68 29 9" stroke="#56362e" stroke-width="3.5" stroke-linecap="round"/><path d="M30 11 71 17 51 30 30 26Z" fill="#bd303d" stroke="#551d26" stroke-width="2.7"/><path d="m38 17 7 1" stroke="#f7ddd0" stroke-width="2"/>',
+    billiard:'<circle cx="50" cy="21" r="13" fill="#17191a" stroke="#eee8d7" stroke-width="2.5"/><circle cx="50" cy="21" r="6" fill="#f4f0e4"/><text x="50" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="700" fill="#151719">8</text>',
+    windmill:'<g fill="#b99c5a" stroke="#473e2d" stroke-width="2.2" stroke-linejoin="round"><path d="M47 25 38 4 49 9 52 24ZM53 25 75 16 69 27 54 30ZM51 29 60 51 49 45 47 30ZM47 28 25 37 31 26 46 23Z"/><circle cx="50" cy="27" r="4" fill="#ead79f"/></g>',
+    sniper:'<g fill="#4a4d49" stroke="#1d211f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m26 66 9-11 33-28 5 5-30 33-12 9Z"/><path d="m67 28 10-9 4 4-9 10M31 62l-8-4-6 7 12 8M44 51l6 5-4 6-7-5"/><path d="m52 42 4-4" stroke="#c8c5b9" stroke-width="2"/></g>',
+    wizard:'<path d="M27 32 51 1 74 30 69 36H32Z" fill="#536890" stroke="#263147" stroke-width="3" stroke-linejoin="round"/><path d="M24 33h53v7H24z" fill="#d3b95f" stroke="#30302a" stroke-width="2.5"/><path d="m48 15 3 5 5 1-4 4 1 5-5-3-5 3 1-5-4-4 5-1Z" fill="#f0dc9a"/>',
+    fusion:'<g stroke="#302e29" stroke-width="2.4" stroke-linejoin="round"><path d="m25 32 12-23 12 22-5 4H29Z" fill="#ddd6bc"/><path d="m51 32 12-23 12 22-5 4H55Z" fill="#ddd6bc"/><path d="M28 35h20M54 35h20" stroke="#a58e59" stroke-width="3"/><path d="M49 23h4" stroke="#342f27" stroke-width="4"/></g>',
+    unicorn:'<path d="M58 39 76 8 70 42Z" fill="#e4cb76" stroke="#53462d" stroke-width="2.5" stroke-linejoin="round"/><path d="m65 30 5-8" stroke="#fff0bd" stroke-width="1.8"/>',
+    'assassin-knight':'<path d="M29 20Q45 4 71 18L77 37 62 34 54 28 47 39 32 36Z" fill="#41403c" fill-opacity=".94" stroke="#1e211f" stroke-width="3" stroke-linejoin="round"/><path d="m41 29 8-2m9 1 7 2" stroke="#e0c57e" stroke-width="2.5" stroke-linecap="round"/><path d="M38 17q14-9 28 0" fill="none" stroke="#8a877e" stroke-width="2"/>',
+    ring:'<g stroke="#34332f" stroke-width="3" stroke-linejoin="round"><path d="M29 21h42l-5 9H34Z" fill="#d5c89f"/><path d="M36 30h28l-4 42H40Z" fill="#c9c2b0"/><path d="M32 72h36l7 9H25Z" fill="#d8cda9"/><path d="M45 33v36m10-36v36" stroke="#817a6d" stroke-width="2"/><path d="M31 18 36 9h28l5 9Z" fill="#e2d8bc"/></g>'
+  };
+  if(ability==='ring'){
+    const svg=`<svg class="trait-piece-art trait-piece-art-pillar" viewBox="0 0 100 100" aria-hidden="true">${art.ring}</svg>`;
+    return svg;
+  }
+  const detail=art[ability];
+  if(!detail)return '';
+  return `<svg class="trait-piece-art" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
 }
 const traitRenderBoardBeforeArtwork=renderBoard;
 renderBoard=function(...args){
@@ -459,11 +480,12 @@ renderBoard=function(...args){
   for(const cell of $('board').children){
     const {x,y}=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[y]?.[x],glyph=cell.querySelector('.piece');
     if(!piece||!glyph)continue;
-    let badge=glyph.querySelector('.trait-art-badge');if(badge)badge.remove();
-    if(piece.ability==='ring')glyph.classList.add('trait-ring-piece');
-    if(piece.ability==='backstep'){const img=glyph.querySelector('img');if(img)img.style.transform='rotate(180deg)';}
-    const mark=traitArtworkBadge(piece);if(mark){badge=document.createElement('span');badge.className=`trait-art-badge trait-${piece.ability}`;badge.textContent=mark;badge.setAttribute('aria-hidden','true');glyph.appendChild(badge);}
-    if(piece.ability==='mad-knight'&&piece.madKnightActive)glyph.classList.add('mad-knight-active');else glyph.classList.remove('mad-knight-active');
+    glyph.querySelector('.trait-piece-art')?.remove();
+    glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
+    glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
+    glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
+    const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
+    const art=traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
     if(piece.rider)glyph.classList.add('has-rider');else glyph.classList.remove('has-rider');
   }
   if(S.mode==='sandbox'&&S.selected&&typeof S.selected==='object')$('board').querySelector(`[aria-label="${coord(S.selected.x,S.selected.y)}"]`)?.classList.add('selected');
@@ -479,10 +501,11 @@ function traitBuildSandbox(){
   if(roomSocket){roomSocket.close();roomSocket=null;}
   S=initialState();S.gameMode='sandbox';S.mode='sandbox';S.round=1;S.playerColor='w';S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];S.side='w';S.traitPlacement=null;S.traitTool='place';S.revolutionActive=false;S.revolutionColor=null;
   const wk=unit('lab_w_king','w','k',4,0,{isRoyal:true,star:1,hp:1,maxHp:1});const bk=unit('lab_b_king','b','k',4,7,{isRoyal:true,star:1,hp:1,maxHp:1});S.white.push(wk);S.black.push(bk);S.board[0][4]=copyPiece(wk);S.board[7][4]=copyPiece(bk);
-  S.statusText='특성을 골라 배치하고 양쪽 기물의 능력을 시험해 보세요.';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn primary" id="traitPlaceMode">보드에 놓기</button><button class="btn" id="traitEraseMode">지우개</button><button class="btn" id="traitTurnButton">차례 넘기기</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 대기석"></div><p id="traitPlaceHint">기물과 특성을 고른 뒤 보드의 빈칸을 눌러 놓으세요.</p></section>`;
-  $('traitLabExit').onclick=()=>{document.body.classList.remove('trait-lab');S=initialState();S.board=makeBoard();freshOffers();recordPosition();showStartMenu();render();};
-  $('traitPlaceMode').onclick=()=>{S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect').value,color:$('traitColorSelect').value,ability:$('traitAbilitySelect').value||null,star:Number($('traitStarSelect').value)};$('traitPlaceHint').textContent=`${NAME[S.traitPlacement.kind]} ★${S.traitPlacement.star} · ${ABILITY_OPTIONS[S.traitPlacement.kind].find(option=>option[0]===S.traitPlacement.ability)?.[1]||'기본 기물'} 선택됨 · 보드 빈칸을 누르세요.`;};
-  $('traitEraseMode').onclick=()=>{S.traitTool='erase';S.traitPlacement=null;$('traitPlaceHint').textContent='보드의 기물을 누르면 제거됩니다.';};
+  S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn primary" id="traitPlaceMode">보드에 놓기</button><button class="btn" id="traitEraseMode">지우개</button><button class="btn" id="traitTurnButton">차례 넘기기</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
+  $('board')?.closest('.board-panel')?.after($('traitLabPanel'));
+  $('traitLabExit').onclick=()=>{$('traitLabPanel')?.remove();document.body.classList.remove('trait-lab');S=initialState();S.board=makeBoard();freshOffers();recordPosition();showStartMenu();render();};
+  $('traitPlaceMode').onclick=()=>{S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect').value,color:$('traitColorSelect').value,ability:$('traitAbilitySelect').value||null,star:Number($('traitStarSelect').value)};};
+  $('traitEraseMode').onclick=()=>{S.traitTool='erase';S.traitPlacement=null;};
   $('traitTurnButton').onclick=()=>{S.side=S.side==='w'?'b':'w';S.traitSandboxExtraPieceId=null;S.selected=null;S.legal=[];render();};
   $('traitKindSelect').onchange=()=>traitRefreshSandboxAbilities();traitRefreshSandboxAbilities();render();
 }
@@ -495,9 +518,8 @@ function traitRenderSandboxBench(){
   const host=$('traitLabBench');if(!host||S.mode!=='sandbox')return;
   const pieces=[...S.white,...S.black].filter(piece=>piece.alive&&!piece.inField);
   host.replaceChildren();
-  if(!pieces.length){host.textContent='테스트 대기석';return;}
-  const label=document.createElement('span');label.className='trait-bench-label';label.textContent='대기석';host.append(label);
-  for(const piece of pieces){const button=document.createElement('button');button.type='button';button.className='trait-bench-chip';button.textContent=`${icon(piece.kind,piece.color)} ${NAME[piece.kind]} ★${piece.star}`;button.onclick=()=>{S.traitTool='place';S.traitPlacement={unitId:piece.id,kind:piece.kind,color:piece.color,ability:$('traitAbilitySelect')?.value||piece.ability,star:piece.star};$('traitPlaceHint').textContent=`${NAME[piece.kind]} ★${piece.star} 대기석 기물 선택됨 · 보드의 빈칸을 누르세요.`;};host.append(button);}
+  if(!pieces.length)return;
+  for(const piece of pieces){const button=document.createElement('button');button.type='button';button.className='trait-bench-chip';button.textContent=`${icon(piece.kind,piece.color)} ${NAME[piece.kind]} ★${piece.star}`;button.onclick=()=>{S.traitTool='place';S.traitPlacement={unitId:piece.id,kind:piece.kind,color:piece.color,ability:$('traitAbilitySelect')?.value||piece.ability,star:piece.star};};host.append(button);}
 }
 const traitStartMenuBeforeLab=showStartMenu;
 showStartMenu=function(...args){document.body.classList.remove('trait-lab');const result=traitStartMenuBeforeLab(...args);if(!$('traitLabStartButton')){const button=document.createElement('button');button.className='btn full';button.id='traitLabStartButton';button.textContent='특성 자유 테스트';button.onclick=traitBuildSandbox;$('glossaryModeButton')?.parentElement?.insertBefore(button,$('glossaryModeButton'));}return result;};
@@ -558,3 +580,4 @@ document.addEventListener('click',event=>{
 },true);
 
 riftSyncVolumeControl();
+
