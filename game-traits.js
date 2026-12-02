@@ -211,15 +211,7 @@ endRound = function(...args) {
 };
 
 function traitFusionBeforeRound() {
-  for(const color of ['w','b']){
-    const roster=color==='w'?S.white:S.black;
-    const pair=roster.filter(piece=>piece.alive&&piece.inField&&piece.kind==='b'&&piece.ability==='fusion');
-    if(pair.length<2)continue;
-    const survivor=pair[0],consumed=pair[1];
-    survivor.fusionActive=true;consumed.alive=false;consumed.inField=false;consumed.hp=0;
-    roster.splice(roster.indexOf(consumed),1);
-    if(S.board){for(let y=0;y<8;y++)for(let x=0;x<8;x++){if(S.board[y][x]?.id===survivor.id)S.board[y][x].fusionActive=true;if(S.board[y][x]?.id===consumed.id)S.board[y][x]=null;}}
-  }
+  return false;
 }
 const traitOpenRoundBeforeFusion=openNextRound;
 openNextRound=function(...args){
@@ -741,7 +733,7 @@ legalMoves=function(board,color,onlyId=null){
   return moves;
 };
 
-function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
+function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
 function riftMagnetStrike(board,color){
   const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color);
   for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
@@ -975,6 +967,8 @@ attacked=function(board,x,y,byColor){
 function riftSanctuaryPathClear(board,color,move){
   const piece=board?.[move.fy]?.[move.fx];if(!piece||piece.kind==='n'||move.kingSwap||move.generalCastle||move.mount||move.dismount||move.feed||move.fortify)return true;
   const from=riftInSanctuary(board,color,move.fx,move.fy),dx=move.tx-move.fx,dy=move.ty-move.fy;if(dx&&dy&&Math.abs(dx)!==Math.abs(dy)||!dx&&!dy)return true;
+  const to=riftInSanctuary(board,color,move.tx,move.ty),target=board?.[move.ty]?.[move.tx],captures=move.ep||!!target&&target.color!==color;
+  if(from&&!to&&!captures)return false;
   const sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.max(Math.abs(dx),Math.abs(dy));let leftSanctuary=!from;
   for(let step=1;step<=distance;step++){if(riftInSanctuary(board,color,move.fx+sx*step,move.fy+sy*step)){if(leftSanctuary)return false;}else leftSanctuary=true;}
   return true;
@@ -1079,25 +1073,14 @@ handleAbilitySquare=function(x,y){
 };
 const riftRequestedRenderBeforeFusion=render;
 render=function(...args){
-  if(['sandbox','prep','battle'].includes(S.mode)&&S.gameMode!=='multi'){
-    for(const color of ['w','b']){
-      const boardPieces=S.board?.flat().filter(piece=>piece?.color===color&&piece.kind==='b'&&piece.ability==='fusion')||[];
-      for(let i=0;i+1<boardPieces.length;i+=2){
-        const survivor=boardPieces[i],consumed=boardPieces[i+1];survivor.fusionActive=true;S.board[consumed.y][consumed.x]=null;
-        const roster=color==='w'?S.white:S.black,owned=roster?.find(piece=>piece.id===consumed.id);
-        if(owned){owned.alive=false;owned.inField=false;owned.hp=0;roster.splice(roster.indexOf(owned),1);}
-        const survivorOwned=roster?.find(piece=>piece.id===survivor.id);if(survivorOwned)survivorOwned.fusionActive=true;
-      }
-    }
-  }
   return riftRequestedRenderBeforeFusion(...args);
 };
 
 /* Trait glossary wording for the newly clarified mechanics. */
 for(const[kind,updates]of Object.entries({
-  r:{cannon:'같은 행·열에서 포가 아닌 기물 하나를 반드시 넘어야 합니다. 넘은 뒤에는 다음 기물 전까지 여러 칸 이동하거나 적을 잡을 수 있습니다. 넘을 기물이 없거나 다른 포를 넘으려 하면 움직일 수 없습니다.',paladin:'성역에 있는 적 기물은 나이트를 제외하면 들어오거나 통과할 수 없습니다. 성역 안에 갇힌 기물은 빠져나올 수 있으며, 성기사 룩은 대각선 공격으로만 잡을 수 있습니다.'},
-  q:{abduct:'퀸 행마선의 적 기물을 같은 선의 빈칸으로 끌어오거나 밀어냅니다. 퀸은 움직이지 않습니다.',goddess:'처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 생존하면 목숨이 2,000개가 되고, 잡히지 않으며 목숨 표시는 숨겨집니다.'},
-  b:{fusion:'같은 편의 퓨전 비숍 둘이 필드에 올라오면 하나는 사라지고, 남은 비숍은 비숍의 대각선 이동과 킹의 한 칸 이동을 모두 사용합니다.'}
+  r:{cannon:'같은 행·열에서 포가 아닌 기물 하나를 반드시 넘어야 합니다. 넘은 뒤에는 다음 기물 전까지 여러 칸 이동하거나 적을 잡을 수 있습니다. 넘을 기물이 없거나 다른 포를 넘기려 하면 움직일 수 없습니다.',paladin:'성역에 있는 적 기물은 나이트를 제외하면 들어오거나 통과할 수 없습니다. 갇힌 적은 기물을 잡거나 성기사가 이동해 성역이 사라져야 나갈 수 있습니다. 성기사는 대각선 공격으로만 잡힙니다.'},
+  q:{abduct:'퀸 행마선의 적 기물을 같은 선의 빈칸으로 끌어오거나 밀어냅니다. 퀸은 움직이지 않습니다.',goddess:'처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 생존하면 목숨이 2,000개가 되고, 잡히지 않으며 목숨 표시는 숨겨집니다.',idol:'퀸은 최대 2칸 이동합니다. 이동 뒤 주변 8칸 안의 아군은 각각 한 번씩 추가로 움직일 수 있습니다. 추가 이동을 끝내는 버튼으로 남은 이동을 건너뛸 수 있습니다.'},
+  b:{fusion:'게임 시작 후 두 퓨전 비숍이 한 칸 이내로 가까워지면 연결됩니다. 연결된 동안 하나를 움직이면 다른 비숍도 같은 방향과 거리만큼 함께 움직입니다. 따라 움직인 비숍은 상대의 다음 차례가 끝날 때까지 공격받지 않습니다.'}
 }))for(const option of ABILITY_OPTIONS[kind]||[])if(updates[option[0]])option[2]=updates[option[0]];
 const riftRequestedFinalRoomMessage=handleRoomMessage;
 handleRoomMessage=function(message){
@@ -1106,5 +1089,129 @@ handleRoomMessage=function(message){
     S.kingProtection={w:!!message.armies?.w?.democracyActive||!!message.armies?.w?.empressActive,b:!!message.armies?.b?.democracyActive||!!message.armies?.b?.empressActive};
   }
   if((message?.type==='move'||message?.type==='ability')&&message.nextSide&&S.mode==='roomBattle')S.side=message.nextSide;
+  return result;
+};
+
+/* Latest rules: voluntary Idol follow-ups, paired Fusion Bishops, draw offers. */
+function riftFinalFusionPartner(board,piece){
+  if(!piece||piece.kind!=='b'||piece.ability!=='fusion')return null;
+  const others=board.flat().filter(unit=>unit&&unit.id!==piece.id&&unit.color===piece.color&&unit.kind==='b'&&unit.ability==='fusion');
+  const adjacent=others.find(unit=>Math.max(Math.abs(unit.x-piece.x),Math.abs(unit.y-piece.y))===1);
+  if(adjacent){piece.fusionActive=true;adjacent.fusionActive=true;return adjacent;}
+  return piece.fusionActive?others.find(unit=>unit.fusionActive)||null:null;
+}
+function riftFinalFusionRayClear(board,fromX,fromY,toX,toY,ignoredIds=new Set()){
+  const dx=toX-fromX,dy=toY-fromY;if(!dx||Math.abs(dx)!==Math.abs(dy))return false;
+  const sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.abs(dx);
+  for(let step=1;step<distance;step++){const blocker=board[fromY+sy*step]?.[fromX+sx*step];if(blocker&&!ignoredIds.has(blocker.id))return false;}
+  return true;
+}
+const riftFinalPseudoBeforeFusion=pseudo;
+pseudo=function(board,x,y){
+  const piece=board?.[y]?.[x];if(!piece)return[];
+  const ordinary=riftRequestedPseudoBefore(board,x,y).filter(move=>!board[move.ty]?.[move.tx]?.fusionProtected);
+  if(piece.kind!=='b'||piece.ability!=='fusion')return ordinary;
+  const partner=riftFinalFusionPartner(board,piece);if(!partner)return ordinary.filter(move=>move.fx!==move.tx&&Math.abs(move.tx-move.fx)===Math.abs(move.ty-move.fy));
+  return ordinary.flatMap(move=>{
+    const dx=move.tx-move.fx,dy=move.ty-move.fy;if(!dx||Math.abs(dx)!==Math.abs(dy))return[];
+    const partnerTx=partner.x+dx,partnerTy=partner.y+dy;if(!inside(partnerTx,partnerTy))return[];
+    const probe=cloneBoard(board),primaryTarget=probe[move.ty][move.tx];probe[move.fy][move.fx]=null;
+    if(primaryTarget?.color!==piece.color)probe[move.ty][move.tx]=null;
+    if(!riftFinalFusionRayClear(probe,partner.x,partner.y,partnerTx,partnerTy,new Set([piece.id])))return[];
+    const followerTarget=probe[partnerTy]?.[partnerTx];if(followerTarget?.color===piece.color||followerTarget?.fusionProtected)return[];
+    return[{...move,fusionPartnerId:partner.id,partnerFx:partner.x,partnerFy:partner.y,partnerTx,partnerTy}];
+  });
+};
+const riftFinalApplyBeforeFusion=applyMove;
+applyMove=function(board,move){
+  if(!move?.fusionPartnerId)return riftFinalApplyBeforeFusion(board,move);
+  const plain={...move};for(const key of ['fusionPartnerId','partnerFx','partnerFy','partnerTx','partnerTy'])delete plain[key];
+  const first=riftFinalApplyBeforeFusion(board,plain),main=first.flat().find(piece=>piece?.id===board[move.fy][move.fx]?.id);
+  if(!main||main.x!==move.tx||main.y!==move.ty)return first;
+  const partner=first.flat().find(piece=>piece?.id===move.fusionPartnerId);if(!partner||partner.x!==move.partnerFx||partner.y!==move.partnerFy)return first;
+  const second=riftFinalApplyBeforeFusion(first,{fx:partner.x,fy:partner.y,tx:move.partnerTx,ty:move.partnerTy});
+  const follower=second.flat().find(piece=>piece?.id===move.fusionPartnerId);
+  if(follower){follower.fusionActive=true;follower.fusionProtected=true;follower.fusionProtectionOwner=follower.color;}
+  return second;
+};
+const riftFinalAttackedBeforeFusion=attacked;
+attacked=function(board,x,y,byColor){if(board?.[y]?.[x]?.fusionProtected)return false;return riftFinalAttackedBeforeFusion(board,x,y,byColor);};
+
+const riftFinalCompleteTurnBeforeIdol=completePlayerTurn;
+completePlayerTurn=function(...args){
+  if(S.mode==='battle'&&Array.isArray(S._riftIdolQueue)&&S._riftIdolQueue.length){
+    const eligible=S._riftIdolQueue.filter(id=>{const piece=S.board.flat().find(unit=>unit?.id===id);return piece&&legalMoves(S.board,'w',id).length;});
+    S._riftIdolQueue=eligible;
+    if(eligible.length){const piece=S.board.flat().find(unit=>unit?.id===eligible[0]);S.pendingExtra={id:eligible[0],ids:[...eligible],type:'idol'};S.selected={x:piece.x,y:piece.y};S.legal=legalMoves(S.board,'w',eligible[0]);S.statusText='아이돌 영역 · 주변 아군을 원하는 순서로 한 번씩 움직이세요. 버튼을 누르면 남은 추가 이동을 건너뜁니다.';render();return;}
+    S._riftIdolQueue=[];
+  }
+  return riftFinalCompleteTurnBeforeIdol(...args);
+};
+const riftFinalClickBeforeIdol=clickSquare;
+clickSquare=function(x,y){
+  const pending=S.pendingExtra,owner=S.gameMode==='multi'?S.playerColor:'w';
+  if(pending?.type==='idol'&&S.side===owner&&['battle','roomBattle'].includes(S.mode)){
+    const ids=Array.isArray(pending.ids)?pending.ids:(S._riftIdolQueue||[]),target=S.board?.[y]?.[x],selected=S.selected&&typeof S.selected==='object'?S.board?.[S.selected.y]?.[S.selected.x]:null;
+    if(selected&&ids.includes(selected.id)){const move=S.legal.find(candidate=>candidate.tx===x&&candidate.ty===y);if(move){moveSelected(move);return;}}
+    if(target&&ids.includes(target.id)){pending.id=target.id;S.selected={x,y};S.legal=legalMoves(S.board,owner,target.id);render();return;}
+    return;
+  }
+  return riftFinalClickBeforeIdol(x,y);
+};
+
+function riftRenderLatestActions(){
+  const button=$('abilityActionBtn');if(!button)return;
+  const roomBattle=S.gameMode==='multi'&&S.mode==='roomBattle',owner=roomBattle?S.playerColor:'w';
+  if(S.pendingExtra?.type==='idol'&&S.side===owner){button.style.display='inline-block';button.textContent='아이돌 추가 이동 종료';button.onclick=()=>{if(roomBattle){roomSend({type:'idol-finish'});S.statusText='추가 이동을 마치는 중입니다.';render();}else{S._riftIdolQueue=[];S.pendingExtra=null;S.selected=null;S.legal=[];completePlayerTurn();}};return;}
+  const selected=typeof S.selected==='object'&&S.selected?S.board?.[S.selected.y]?.[S.selected.x]:typeof S.selected==='string'?S.board?.flat().find(piece=>piece?.id===S.selected):null;
+  if(roomBattle&&S.side===owner&&selected?.kind==='q'&&selected.ability==='abduct'){
+    button.style.display='inline-block';button.textContent=S.abilityMode?'능력 취소':'염동력 사용';button.onclick=S.abilityMode?cancelAbility:beginAbility;return;
+  }
+  if(S.gameMode==='single'&&S.mode==='battle'&&S.side==='w'&&selected?.kind==='q'&&selected.ability==='abduct'){
+    button.style.display='inline-block';button.textContent=S.abilityMode?'능력 취소':'염동력 사용';button.onclick=S.abilityMode?cancelAbility:beginAbility;return;
+  }
+  if(roomBattle&&S.abilityMode?.type?.startsWith('room')){button.style.display='inline-block';button.textContent='능력 취소';button.onclick=cancelAbility;return;}
+  if(S.gameMode==='single'&&S.mode==='battle'&&S.abilityMode){button.style.display='inline-block';button.textContent='능력 취소';button.onclick=cancelAbility;return;}
+  renderAbilityAction();
+}
+function riftRenderDrawControls(){
+  const offer=$('drawOfferBtn'),accept=$('drawAcceptBtn'),reject=$('drawRejectBtn');if(!offer||!accept||!reject)return;
+  if(!S.drawOfferState)S.drawOfferState='none';
+  const active=S.gameMode==='multi'&&S.mode==='roomBattle'&&S.roomPeerConnected;
+  offer.style.display=active?'inline-block':'none';accept.style.display=active&&S.drawOfferState==='incoming'?'inline-block':'none';reject.style.display=active&&S.drawOfferState==='incoming'?'inline-block':'none';
+  offer.disabled=!active||S.drawOfferState==='incoming'||S.drawOfferState==='sent';
+  offer.textContent=S.drawOfferState==='sent'?'제안 대기 중':'무승부 제안';
+  offer.onclick=()=>{if(!active||S.drawOfferState!=='none')return;roomSend({type:'draw-offer'});S.drawOfferState='sent';offer.disabled=true;offer.textContent='제안 대기 중';};
+  accept.onclick=()=>roomSend({type:'draw-response',accept:true});
+  reject.onclick=()=>roomSend({type:'draw-response',accept:false});
+}
+const riftRenderBeforeLatestActions=render;
+render=function(...args){const result=riftRenderBeforeLatestActions(...args);riftRenderLatestActions();riftRenderDrawControls();return result;};
+const riftRoomMessageBeforeLatestActions=handleRoomMessage;
+handleRoomMessage=function(message){
+  if(message?.type==='draw-request'){S.drawOfferState='incoming';S.statusText='상대가 무승부를 제안했습니다.';render();return;}
+  if(message?.type==='draw-offer-sent'){S.drawOfferState='sent';render();return;}
+  if(message?.type==='draw-declined'||message?.type==='draw-response-sent'){S.drawOfferState='none';S.statusText=message.type==='draw-declined'?'상대가 무승부 제안을 거절했습니다.':'무승부 제안을 거절했습니다.';render();return;}
+  if(message?.type==='idol-finish'&&S.gameMode==='multi'&&S.mode==='roomBattle'){
+    const side=message.side;S.side=message.nextSide|| (side==='w'?'b':'w');if(side==='b')S.stageMoves++;
+    S.pendingExtra=null;S._riftIdolQueue=[];S.abilityMode=null;S.selected=null;S.legal=[];
+    if(message.clocks)resetRoundClocks(message.clocks);for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color!==side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}const won=riftEndTurn(S.board,side);writeBack(S.board);recordPosition();
+    if(won){riftDeclareTraitWin(side,'진정한 왕이 15턴을 생존했습니다.');return;}if(checkRoomEnd())return;S.statusText=S.side===S.playerColor?'내 차례입니다.':'상대 차례입니다.';render();return;
+  }
+  if(message?.type==='end'&&message.outcome==='draw')S.drawOfferState='none';
+  const result=riftRoomMessageBeforeLatestActions(message);
+  if((message?.type==='move'||message?.type==='ability')&&S.gameMode==='multi'&&S.mode==='roomBattle'&&!S.pendingExtra){for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color!==message.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}writeBack(S.board);}
+  return result;
+};
+const riftFinalApplyRoomBeforeFusionProtection=applyRoomMove;
+applyRoomMove=function(move,side,send,serverExtra=null){
+  const result=riftFinalApplyRoomBeforeFusionProtection(move,side,send,serverExtra);
+  if(S.gameMode==='multi'&&S.mode==='roomBattle'&&!S.pendingExtra&&S.side!==side){for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color!==side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}writeBack(S.board);}
+  return result;
+};
+const riftFinalBotBeforeFusionProtection=botTurn;
+botTurn=function(...args){
+  const wasBotTurn=S.mode==='battle'&&S.side==='b',result=riftFinalBotBeforeFusionProtection(...args);
+  if(wasBotTurn&&S.mode==='battle'&&S.side==='w'){for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color==='w'){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}writeBack(S.board);render();}
   return result;
 };
