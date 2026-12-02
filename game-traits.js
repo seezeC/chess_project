@@ -3,7 +3,7 @@ for (const [id, name, description] of [
   ['vanguard','선봉대장','이 폰이 움직일 때마다 후방의 빈칸에 임시 폰을 소환합니다. 임시 폰은 라운드가 끝나면 사라집니다.'],
   ['little-bishop','리틀 비숍','앞 대각선 한 칸으로 이동하며, 빈칸 이동과 잡기를 모두 할 수 있습니다.'],
   ['bulldozer','불도저','이 폰이 수를 마치면 한 칸 전진합니다. 앞에 적이 있으면 자동으로 잡습니다.'],
-  ['revolution','혁명','혁명 폰과 필드의 ★2 폰 7개가 있으면 비폰 군대를 정리하고 폰만 배치할 수 있습니다.'],
+  ['revolution','혁명','혁명 폰과 필드의 ★2 폰 7개가 있으면 비폰 군대를 정리하고, 특성 선택 전인 ★3 폰 15개를 받으며 폰만 배치할 수 있습니다.'],
 ]) ABILITY_OPTIONS.p.push([id, name, description]);
 for (const [id, name, description] of [
   ['windmill','풍차','비숍과 룩의 행마법을 한 번씩 번갈아 사용합니다.'],
@@ -18,7 +18,7 @@ for (const [id, name, description] of [
   ['ring','링','링 나이트 두 개가 만드는 정사각형 안의 아군(나이트 제외)은 한 번 더 움직입니다.'],
 ]) ABILITY_OPTIONS.n.push([id, name, description]);
 for (const [id, name, description] of [
-  ['mace','철퇴','룩은 최대 3칸 이동합니다. 두 번 움직일 때마다 이동한 방향의 앞뒤(가로 이동은 좌우) 한 칸을 함께 공격합니다.'],
+  ['mace','철퇴','룩은 최대 3칸 이동합니다. 두 번 움직일 때마다 수직 이동은 좌우, 수평 이동은 상하 한 칸을 함께 공격합니다.'],
   ['paladin','성기사','룩의 상하좌우 한 칸이 성역이 됩니다. 적은 성역에 들어가거나 빠져나갈 수 없고, 룩은 대각선 공격으로만 잡힙니다.'],
   ['gate','게이트','룩이 모서리에 있으면 자기 차례가 끝날 때 자기 진영 절반의 빈칸에 1성 폰을 소환합니다.'],
   ['magnet','자기장','자기장 룩 두 개가 같은 행이나 열에 놓이면 사이에 있는 적 기물을 한 번 공격합니다.'],
@@ -221,8 +221,7 @@ function traitTryRevolution(color='w') {
     for(const piece of [...roster])if(!piece.alive||!['p','k'].includes(piece.kind))roster.splice(roster.indexOf(piece),1);
     S.pendingAbilityUnits=S.pendingAbilityUnits.filter(id=>S.white.some(piece=>piece.id===id));
   }
-  for(let i=0;i<7;i++){const piece=unit(`rev3_${color}_${S.round}_${i}_${Math.random().toString(36).slice(2,6)}`,color,'p',i,color==='w'?1:6,{star:3,hp:2,maxHp:2,inField:false,ability:null,revolutionSpawned:true});roster.push(piece);if(S.mode!=='sandbox')S.pendingAbilityUnits.push(piece.id);}
-  for(let i=0;i<3;i++)roster.push(unit(`rev2_${color}_${S.round}_${i}_${Math.random().toString(36).slice(2,6)}`,color,'p',i,color==='w'?1:6,{star:2,hp:2,maxHp:2,inField:false,revolutionSpawned:true}));
+  for(let i=0;i<15;i++){const piece=unit(`rev3_${color}_${S.round}_${i}_${Math.random().toString(36).slice(2,6)}`,color,'p',i%8,color==='w'?1:6,{star:3,hp:2,maxHp:2,inField:false,ability:null,revolutionSpawned:true});roster.push(piece);if(S.mode!=='sandbox')S.pendingAbilityUnits.push(piece.id);}
   S.revolutionActive=true;S.revolutionColor=color;S.board=S.mode==='sandbox'?traitSandboxBoardFromRosters():makeBoard();S.selected=null;S.statusText='혁명 발동 · 폰만 필드에 배치할 수 있습니다.';render();return true;
 }
 function traitSandboxBoardFromRosters(){const board=Array.from({length:8},()=>Array(8).fill(null));for(const piece of [...S.white,...S.black])if(piece.alive&&piece.inField){const x=Number.isInteger(piece.x)?piece.x:piece.home.x,y=Number.isInteger(piece.y)?piece.y:piece.home.y;if(inside(x,y)&&!board[y][x])board[y][x]=copyPiece(piece);}return board;}
@@ -731,7 +730,7 @@ applyMove=function(board,move){
   if(piece?.kind==='q'&&piece.ability==='horse')piece.horseStep=((piece.horseStep||0)+1)%2;
   if(piece?.kind==='r'&&piece.ability==='mace'){
     piece.maceMoves=(piece.maceMoves||0)+1;
-    if(piece.maceMoves%2===0){const dx=Math.sign(move.tx-before.x),dy=Math.sign(move.ty-before.y);riftStrike(next,move.tx+dx,move.ty+dy,piece.color);riftStrike(next,move.tx-dx,move.ty-dy,piece.color);}
+    if(piece.maceMoves%2===0){const vertical=move.fx===move.tx,targets=vertical?[[move.tx-1,move.ty],[move.tx+1,move.ty]]:[[move.tx,move.ty-1],[move.tx,move.ty+1]];for(const [x,y] of targets)riftStrike(next,x,y,piece.color);}
   }
   return next;
 };
