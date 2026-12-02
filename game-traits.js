@@ -390,15 +390,17 @@ clickSquare=function(x,y){
       if(target){S.board[y][x]=null;const entry=(target.color==='w'?S.white:S.black).find(piece=>piece.id===target.id);if(entry){entry.alive=false;entry.inField=false;entry.hp=0;}writeBack(S.board);render();}return;
     }
     if(S.traitPlacement){
-      if(target)return;
+      if(target){S.traitTool='move';S.traitPlacement=null;}
+      else{
       const {kind,color,ability,star,unitId}=S.traitPlacement;
       let piece=unitId?(color==='w'?S.white:S.black).find(candidate=>candidate.id===unitId):null;
       if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
       else{piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:star===1?1:star,maxHp:star===1?1:star,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
-      S.board[y][x]=copyPiece(piece);S.traitPlacement=null;S.selected=null;
+      S.board[y][x]=copyPiece(piece);S.selected=null;
       if(kind==='p'&&star===3&&ability==='revolution')traitTryRevolution(color);
       else if(kind==='p'&&star===2)traitTryRevolution(color);
       render();return;
+      }
     }
     if(S.selected){
       const moves=S.legal.filter(move=>move.tx===x&&move.ty===y);
@@ -521,9 +523,10 @@ function traitPieceArt(piece){
     'true-king':`<g ${common} fill="${paper}"><path d="M35 31 28 8l15 13 7-17 7 17L72 8l-7 23q-15 9-30 0Z"/><path d="M26 78h48v10H26Z"/><path d="M36 39h28v32H36Z"/></g>`
   };
   if(ability==='true-king'||ability==='stealth'||ability==='goddess'&&!piece.goddessAwake)return '';
-  let detail=art[ability],windmillPlus=false;
+  let detail=art[ability];
+  let windmillPlus=false;
   if(ability==='windmill'){
-    const diagonal=(piece.windmillStep||0)===0||piece.windmillLastAxis==='diagonal';
+    const diagonal=(piece.windmillStep||0)%2===0;
     windmillPlus=!diagonal;
     detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;
   }
@@ -559,7 +562,7 @@ renderBoard=function(...args){
   if(['sandbox','battle','roomBattle'].includes(S.mode))for(const move of S.legal||[]){const cell=$('board').querySelector(`[aria-label="${coord(move.tx,move.ty)}"]`);if(cell){cell.classList.add('legal');if(S.board[move.ty][move.tx])cell.classList.add('capture');}}
   if(['sandbox','battle','roomBattle'].includes(S.mode)){
     const rings=S.board.flat().filter(piece=>piece?.ability==='ring');
-    if(rings.length>=2){for(let i=0;i<rings.length;i++)for(let j=i+1;j<rings.length;j++){const a=rings[i],b=rings[j];if(a.color!==b.color||Math.abs(a.x-b.x)!==Math.abs(a.y-b.y)||a.x===b.x)continue;for(let yy=Math.min(a.y,b.y);yy<=Math.max(a.y,b.y);yy++)for(let xx=Math.min(a.x,b.x);xx<=Math.max(a.x,b.x);xx++)$('board').querySelector(`[aria-label="${coord(xx,yy)}"]`)?.classList.add('ring-zone');}}
+    if(rings.length>=2){for(let i=0;i<rings.length;i++)for(let j=i+1;j<rings.length;j++){const a=rings[i],b=rings[j];if(a.color!==b.color)continue;for(let yy=Math.min(a.y,b.y);yy<=Math.max(a.y,b.y);yy++)for(let xx=Math.min(a.x,b.x);xx<=Math.max(a.x,b.x);xx++)$('board').querySelector(`[aria-label="${coord(xx,yy)}"]`)?.classList.add('ring-zone');}}
   }
   return result;
 };
@@ -579,18 +582,32 @@ function traitBuildSandbox(){
   if(roomSocket){roomSocket.close();roomSocket=null;}
   S=initialState();S.gameMode='sandbox';S.mode='sandbox';S.round=1;S.playerColor='w';S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];S.side='w';S.traitPlacement=null;S.traitTool='place';S.revolutionActive=false;S.revolutionColor=null;
   const wk=unit('lab_w_king','w','k',4,0,{isRoyal:true,star:1,hp:1,maxHp:1});const bk=unit('lab_b_king','b','k',4,7,{isRoyal:true,star:1,hp:1,maxHp:1});S.white.push(wk);S.black.push(bk);S.board[0][4]=copyPiece(wk);S.board[7][4]=copyPiece(bk);
-  S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn primary" id="traitPlaceMode">보드에 놓기</button><button class="btn" id="traitEraseMode">지우개</button><button class="btn" id="traitTurnButton">차례 넘기기</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
+  S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn" id="traitEraseMode">지우개</button><button class="btn warn" id="traitResetBoard">기물판 초기화</button><button class="btn" id="traitTurnButton">차례 넘기기</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
   $('board')?.closest('.board-panel')?.after($('traitLabPanel'));
   $('traitLabExit').onclick=()=>{$('traitLabPanel')?.remove();document.body.classList.remove('trait-lab');S=initialState();S.board=makeBoard();freshOffers();recordPosition();showStartMenu();render();};
-  $('traitPlaceMode').onclick=()=>{S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect').value,color:$('traitColorSelect').value,ability:$('traitAbilitySelect').value||null,star:Number($('traitStarSelect').value)};};
-  $('traitEraseMode').onclick=()=>{S.traitTool='erase';S.traitPlacement=null;};
+  $('traitEraseMode').onclick=()=>{if(S.traitTool==='erase')traitUpdateSandboxPlacement();else{S.traitTool='erase';S.traitPlacement=null;S.selected=null;S.legal=[];render();}};
+  $('traitResetBoard').onclick=traitResetSandboxBoard;
   $('traitTurnButton').onclick=()=>{S.side=S.side==='w'?'b':'w';S.traitSandboxExtraPieceId=null;S.selected=null;S.legal=[];render();};
-  $('traitKindSelect').onchange=()=>traitRefreshSandboxAbilities();traitRefreshSandboxAbilities();render();
+  $('traitKindSelect').onchange=()=>{traitRefreshSandboxAbilities();traitUpdateSandboxPlacement();};
+  $('traitAbilitySelect').onchange=()=>traitUpdateSandboxPlacement();$('traitColorSelect').onchange=traitUpdateSandboxPlacement;$('traitStarSelect').onchange=traitUpdateSandboxPlacement;
+  traitRefreshSandboxAbilities();traitUpdateSandboxPlacement();render();
 }
 function traitRefreshSandboxAbilities(){
   const kind=$('traitKindSelect')?.value,select=$('traitAbilitySelect');if(!select)return;
   select.innerHTML=(ABILITY_OPTIONS[kind]||[]).map(([id,name])=>`<option value="${id}">${name}</option>`).join('');
   if(!select.options.length){const option=document.createElement('option');option.value='';option.textContent='특성 없음';select.append(option);}
+}
+function traitUpdateSandboxPlacement(){
+  if(S.mode!=='sandbox')return;
+  S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect')?.value||'p',color:$('traitColorSelect')?.value||'w',ability:$('traitAbilitySelect')?.value||null,star:Number($('traitStarSelect')?.value||3)};
+  const button=$('traitEraseMode');if(button)button.textContent='지우개';
+}
+function traitResetSandboxBoard(){
+  if(S.mode!=='sandbox')return;
+  S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];
+  const wk=unit('lab_w_king','w','k',4,0,{isRoyal:true,star:1,hp:1,maxHp:1}),bk=unit('lab_b_king','b','k',4,7,{isRoyal:true,star:1,hp:1,maxHp:1});
+  S.white.push(wk);S.black.push(bk);S.board[0][4]=copyPiece(wk);S.board[7][4]=copyPiece(bk);
+  S.side='w';S.revolutionActive=false;S.revolutionColor=null;S.traitSandboxExtraPieceId=null;S._riftIdolQueue=[];S.pendingPromotion=null;S.abilityMode=null;S.selected=null;S.legal=[];S.lastMove=null;S.log=[];S.traitTool='place';traitUpdateSandboxPlacement();render();
 }
 function traitRenderSandboxBench(){
   const host=$('traitLabBench');if(!host||S.mode!=='sandbox')return;
@@ -677,12 +694,11 @@ legalMoves=function(board,color,onlyId=null){
 
 function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
 function riftMagnetStrike(board,color){
-  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color&&!piece.magnetUsed);
-  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
-    const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;
-    const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);if(dx&&dy)continue;
-    let x=a.x+dx,y=a.y+dy;while(x!==b.x||y!==b.y){riftStrike(board,x,y,color);x+=dx;y+=dy;}
-    a.magnetUsed=b.magnetUsed=true;
+  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color),pairs=[],active=new Map(rooks.map(piece=>[piece.id,new Set()]));
+  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;pairs.push([a,b]);active.get(a.id).add(b.id);active.get(b.id).add(a.id);}
+  for(const rook of rooks)rook.magnetLinks=(Array.isArray(rook.magnetLinks)?rook.magnetLinks:[]).filter(id=>active.get(rook.id)?.has(id));
+  for(const [a,b] of pairs){const linked=a.magnetLinks.includes(b.id)&&b.magnetLinks.includes(a.id);if(!linked){const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let x=a.x+dx,y=a.y+dy;while(x!==b.x||y!==b.y){riftStrike(board,x,y,color);x+=dx;y+=dy;}}
+    if(!a.magnetLinks.includes(b.id))a.magnetLinks=[...a.magnetLinks,b.id];if(!b.magnetLinks.includes(a.id))b.magnetLinks=[...b.magnetLinks,a.id];
   }
 }
 const riftApplyBeforeGrandTraits=applyMove;
@@ -811,15 +827,20 @@ clickSquare=function(x,y){
 const riftTraitRenderBeforeFinalArt=renderBoard;
 renderBoard=function(...args){
   const result=riftTraitRenderBeforeFinalArt(...args);
-  for(const cell of $('board').children)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field');
-  for(const cell of $('board').children){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;const icon=art.querySelector('[data-blades]');if(icon){icon.innerHTML=(piece.windmillStep||0)===0||piece.windmillLastAxis==='diagonal'?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/><circle cx="50" cy="50" r="9" fill="#c8202d"/>';}
+  const cells=[...$('board').children].filter(cell=>cell.matches('.sq'));
+  for(const cell of cells)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field','idol-edge-top','idol-edge-right','idol-edge-bottom','idol-edge-left','sanctuary-edge-top','sanctuary-edge-right','sanctuary-edge-bottom','sanctuary-edge-left');
+  for(const cell of cells){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;
     if(piece.ability==='growth'&&piece.growthSize){art.style.transform=`scale(${Math.min(1.25,0.72+piece.growthSize*0.1)})`;}
   }
+  const cellAt=(x,y)=>inside(x,y)?$('board').querySelector(`[aria-label="${coord(x,y)}"]`):null;
+  const markRegion=(name,squares)=>{const set=new Set(squares.map(([x,y])=>`${x},${y}`)),edges=[['top',0,-1],['right',1,0],['bottom',0,1],['left',-1,0]];for(const [x,y] of squares){const cell=cellAt(x,y);if(!cell)continue;cell.classList.add(`${name}-zone`);for(const [edge,dx,dy] of edges)if(!set.has(`${x+dx},${y+dy}`))cell.classList.add(`${name}-edge-${edge}`);}};
   for(const piece of S.board.flat().filter(Boolean)){
-    if(piece.kind==='q'&&piece.ability==='idol'||piece.kind==='r'&&piece.ability==='paladin')for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=piece.x+dx,y=piece.y+dy;if(inside(x,y))$('board').querySelector(`[aria-label="${coord(x,y)}"]`)?.classList.add(piece.ability==='idol'?'idol-zone':'sanctuary-zone');}
+    if(piece.kind==='q'&&piece.ability==='idol'){const area=[];for(let y=piece.y-1;y<=piece.y+1;y++)for(let x=piece.x-1;x<=piece.x+1;x++)if(inside(x,y))area.push([x,y]);markRegion('idol',area);}
+    if(piece.kind==='r'&&piece.ability==='paladin'){const area=[[piece.x,piece.y],[piece.x+1,piece.y],[piece.x-1,piece.y],[piece.x,piece.y+1],[piece.x,piece.y-1]].filter(([x,y])=>inside(x,y));markRegion('sanctuary',area);}
   }
-  const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&!piece.magnetUsed);
-  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);for(let x=a.x+dx,y=a.y+dy;x!==b.x||y!==b.y;x+=dx,y+=dy)if(inside(x,y))$('board').querySelector(`[aria-label="${coord(x,y)}"]`)?.classList.add('magnet-field');}
+  const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'),wires=[];
+  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+y*100+(horizontal?jitter:0)}`);}wires.push(`<polyline points="${points.join(' ')}"/>`);}
+  const boardElement=$('board');boardElement.querySelector('.magnet-overlay')?.remove();if(wires.length){const border=parseFloat(getComputedStyle(boardElement).borderLeftWidth)||0,overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','magnet-overlay');overlay.setAttribute('viewBox','0 0 800 800');overlay.setAttribute('aria-hidden','true');overlay.style.inset=`${border}px`;overlay.style.width=`calc(100% - ${border*2}px)`;overlay.style.height=`calc(100% - ${border*2}px)`;overlay.innerHTML=`<defs><filter id="magnetGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g fill="none" stroke="#39a8ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#magnetGlow)">${wires.join('')}</g>`;boardElement.append(overlay);}
   return result;
 };
 

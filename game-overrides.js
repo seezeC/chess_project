@@ -28,6 +28,7 @@ function riftCapturePrepStart() {
 }
 
 function riftRebuildPrepBoard() {
+  for(const piece of S.white.concat(S.black))if(piece){piece.magnetLinks=[];piece.magnetUsed=false;}
   const wasResetting = S.maintenanceReset;
   S.maintenanceReset = true;
   try { S.board = makeBoard(); }
@@ -255,6 +256,7 @@ function riftDecodeRoomArmy(raw, color) {
       fusionActive:!!saved.fusionActive,ephemeral:!!saved.ephemeral,revolutionSpawned:!!saved.revolutionSpawned,
       windmillLastAxis:saved.windmillLastAxis==='diagonal'?'diagonal':'orthogonal',maceMoves:saved.maceMoves||0,horseStep:saved.horseStep||0,
       goddessTurns:saved.goddessTurns||0,goddessAwake:!!saved.goddessAwake,gateTurnCount:saved.gateTurnCount||0,magnetUsed:!!saved.magnetUsed,
+      magnetLinks:Array.isArray(saved.magnetLinks)?saved.magnetLinks:[],
       trueKingTurns:saved.trueKingTurns||0,growthMoves:Array.isArray(saved.growthMoves)?saved.growthMoves:[],growthSize:saved.growthSize||0,summonedByGate:!!saved.summonedByGate,
       rider:saved.rider?{...saved.rider,home:{x,y},origin:{x,y}}:undefined
     });
@@ -1254,4 +1256,3 @@ render=function(...args){
 };
 freshOffers();
 render();
-

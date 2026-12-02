@@ -295,12 +295,11 @@ function pseudoMoves(state, color) {
 
 function roomStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
 function roomMagnetStrike(board,color){
-  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color&&!piece.magnetUsed);
-  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
-    const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;
-    const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let x=a.x+dx,y=a.y+dy;
-    while(x!==b.x||y!==b.y){roomStrike(board,x,y,color);x+=dx;y+=dy;}
-    a.magnetUsed=b.magnetUsed=true;
+  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color),pairs=[],active=new Map(rooks.map(piece=>[piece.id,new Set()]));
+  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;pairs.push([a,b]);active.get(a.id).add(b.id);active.get(b.id).add(a.id);}
+  for(const rook of rooks)rook.magnetLinks=(Array.isArray(rook.magnetLinks)?rook.magnetLinks:[]).filter(id=>active.get(rook.id)?.has(id));
+  for(const [a,b] of pairs){const linked=a.magnetLinks.includes(b.id)&&b.magnetLinks.includes(a.id);if(!linked){const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let x=a.x+dx,y=a.y+dy;while(x!==b.x||y!==b.y){roomStrike(board,x,y,color);x+=dx;y+=dy;}}
+    if(!a.magnetLinks.includes(b.id))a.magnetLinks=[...a.magnetLinks,b.id];if(!b.magnetLinks.includes(a.id))b.magnetLinks=[...b.magnetLinks,a.id];
   }
 }
 function roomUpdateMovedPiece(board,piece,move){
@@ -399,7 +398,7 @@ function createGame() {
 function positionKey(game) {
   let rows = '';
   for (let y = 7; y >= 0; y--) for (let x = 0; x < 8; x++) {
-    const piece = game.board[y][x],rider=piece?.rider?`${piece.rider.kind}:${piece.rider.id}:${piece.rider.ability||'-'}`:'-';rows += piece ? `${piece.color}${piece.kind}${piece.star || 1}:${piece.hp || 1}:${piece.ability || '-'}:${piece.immobilized || 0}:${piece.captureCount||0}:${piece.windmillStep||0}:${piece.windmillLastAxis||'-'}:${piece.maceMoves||0}:${piece.horseStep||0}:${piece.goddessTurns||0}:${piece.goddessAwake?1:0}:${piece.gateTurnCount||0}:${piece.magnetUsed?1:0}:${piece.trueKingTurns||0}:${(piece.growthMoves||[]).join('.')}:${piece.growthSize||0}:${piece.madKnightActive?1:0}:${piece.fusionActive?1:0}:${rider},` : '__,';
+    const piece = game.board[y][x],rider=piece?.rider?`${piece.rider.kind}:${piece.rider.id}:${piece.rider.ability||'-'}`:'-';rows += piece ? `${piece.color}${piece.kind}${piece.star || 1}:${piece.hp || 1}:${piece.ability || '-'}:${piece.immobilized || 0}:${piece.captureCount||0}:${piece.windmillStep||0}:${piece.windmillLastAxis||'-'}:${piece.maceMoves||0}:${piece.horseStep||0}:${piece.goddessTurns||0}:${piece.goddessAwake?1:0}:${piece.gateTurnCount||0}:${piece.magnetUsed?1:0}:${(piece.magnetLinks||[]).slice().sort().join('.')}:${piece.trueKingTurns||0}:${(piece.growthMoves||[]).join('.')}:${piece.growthSize||0}:${piece.madKnightActive?1:0}:${piece.fusionActive?1:0}:${rider},` : '__,';
   }
   let castling = '';
   for (const color of ['w', 'b']) {
@@ -523,7 +522,7 @@ function validateRoomPrep(raw, room, side) {
     const captureCount=Number.isInteger(unit.captureCount)&&unit.captureCount>=0&&unit.captureCount<=64?unit.captureCount:0;
     const windmillStep=Number.isInteger(unit.windmillStep)&&unit.windmillStep>=0&&unit.windmillStep<=64?unit.windmillStep:0;
     const sniperUsedRound=Number.isInteger(unit.sniperUsedRound)&&unit.sniperUsedRound>=1&&unit.sniperUsedRound<=4?unit.sniperUsedRound:0;
-    const saved={ id, kind, star, hp, maxHp, ability: ability || null, isRoyal, isCore, inField:unit.mounted===true?false:inField, x, y, hasMoved: false, alive: true, immobilized: 0, captureCount, windmillStep, windmillLastAxis:prior.windmillLastAxis==='diagonal'?'diagonal':'orthogonal', sniperUsedRound, madKnightActive:unit.madKnightActive===true||captureCount>=3&&ability==='mad-knight', fusionActive:previousFusionIds.has(id), ephemeral:unit.ephemeral===true, revolutionSpawned:generatedPawn, summonedByGate:prior.summonedByGate===true, maceMoves:prior.maceMoves||0, horseStep:prior.horseStep||0, goddessTurns:prior.goddessTurns||0, goddessAwake:prior.goddessAwake===true, gateTurnCount:prior.gateTurnCount||0, magnetUsed:prior.magnetUsed===true, trueKingTurns:prior.trueKingTurns||0, growthMoves:Array.isArray(prior.growthMoves)?prior.growthMoves.filter(kind=>Object.hasOwn(ROOM_KIND_COST,kind)&&kind!=='k'):[], growthSize:prior.growthSize||0 };
+    const saved={ id, kind, star, hp, maxHp, ability: ability || null, isRoyal, isCore, inField:unit.mounted===true?false:inField, x, y, hasMoved: false, alive: true, immobilized: 0, captureCount, windmillStep, windmillLastAxis:prior.windmillLastAxis==='diagonal'?'diagonal':'orthogonal', sniperUsedRound, madKnightActive:unit.madKnightActive===true||captureCount>=3&&ability==='mad-knight', fusionActive:previousFusionIds.has(id), ephemeral:unit.ephemeral===true, revolutionSpawned:generatedPawn, summonedByGate:prior.summonedByGate===true, maceMoves:prior.maceMoves||0, horseStep:prior.horseStep||0, goddessTurns:prior.goddessTurns||0, goddessAwake:prior.goddessAwake===true, gateTurnCount:prior.gateTurnCount||0, magnetUsed:false, magnetLinks:[], trueKingTurns:prior.trueKingTurns||0, growthMoves:Array.isArray(prior.growthMoves)?prior.growthMoves.filter(kind=>Object.hasOwn(ROOM_KIND_COST,kind)&&kind!=='k'):[], growthSize:prior.growthSize||0 };
     if(unit.rider&&typeof unit.rider==='object'&&!Array.isArray(unit.rider)){
       const rider=unit.rider;if(typeof rider.id!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(rider.id)||!Object.hasOwn(ROOM_KIND_COST,rider.kind)||rider.kind==='k'||rider.isRoyal||rider.rider||rider.color&&rider.color!==(id.startsWith('w_')?'w':'b')||!Number.isInteger(rider.star)||rider.star<1||rider.star>3||!Number.isInteger(rider.hp)||rider.hp<1||rider.hp>3||!Number.isInteger(rider.maxHp)||rider.maxHp<rider.hp||rider.maxHp>3||(rider.star===3&&(!rider.ability||!ROOM_ABILITIES[rider.kind].includes(rider.ability)))||(rider.ability&&(rider.star!==3||!ROOM_ABILITIES[rider.kind].includes(rider.ability))))return null;
       saved.rider={id:rider.id,kind:rider.kind,color:id.startsWith('w_')?'w':'b',star:Number.isInteger(rider.star)&&rider.star>=1&&rider.star<=3?rider.star:1,hp:Number.isInteger(rider.hp)&&rider.hp>=1&&rider.hp<=3?rider.hp:1,maxHp:Number.isInteger(rider.maxHp)&&rider.maxHp>=1&&rider.maxHp<=3?rider.maxHp:1,ability:typeof rider.ability==='string'?rider.ability:null,isRoyal:false,hasMoved:true,captureCount:Number.isInteger(rider.captureCount)?Math.max(0,Math.min(64,rider.captureCount)):0};
