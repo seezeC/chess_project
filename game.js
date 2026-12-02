@@ -101,8 +101,8 @@ function pseudo(b,x,y){let p=b[y][x];if(!p)return[];let out=[];const add=(tx,ty,
   if(k==='r'&&p.ability==='cannon'){for(const[dx,dy]of RAY_DIRS.slice(0,4)){let screened=false;for(let d=1;d<8;d++){let tx=x+dx*d,ty=y+dy*d;if(!inside(tx,ty))break;let target=b[ty][tx];if(!target){if(screened)add(tx,ty,{cannon:true});continue}if(!screened){screened=true;continue}if(target.color!==p.color&&!target.isRoyal)add(tx,ty,{cannon:true});break}}}
   return out}return out}
 function applyMove(board,m){let b=cloneBoard(board),p=b[m.fy][m.fx],target=b[m.ty][m.tx];b.ep=null;if(m.kingSwap){let king=target;if(!king?.isRoyal)return b;b[m.fy][m.fx]=king;b[m.ty][m.tx]=p;king.x=m.fx;king.y=m.fy;king.hasMoved=true;p.x=m.tx;p.y=m.ty;p.hasMoved=true;return b}
- if(m.fortify){if(target?.hp>1){target.hp--;p.hasMoved=true;return b}b[m.ty][m.tx]=null;p.hasMoved=true;return b}
- let captured=target;if(m.ep)captured=b[m.fy][m.tx];if(captured&&captured.hp>1){captured.hp--;p.hasMoved=true;b[m.fy][m.fx]=p;return b}if(m.ep)b[m.fy][m.tx]=null;
+ if(m.fortify){if(target&&(target.hp||1)>1){target.hp--;p.hasMoved=true;return b}b[m.ty][m.tx]=null;p.hasMoved=true;return b}
+ let captured=target;if(m.ep)captured=b[m.fy][m.tx];if(captured&&(captured.hp||1)>1){captured.hp--;if((p.hp||1)>1)p.hp--;else b[m.fy][m.fx]=null;p.hasMoved=true;return b}if(m.ep)b[m.fy][m.tx]=null;
  if(captured?.kind==='decoy'){let royal=findKing(b,captured.color);if(royal)royal.p.immobilized=2}
  b[m.fy][m.fx]=null;if(m.castle){let rookX=m.castle==='k'?7:0,toX=m.castle==='k'?5:3,rook=b[m.fy][rookX];if(rook){b[m.fy][rookX]=null;rook.x=toX;rook.y=m.fy;rook.hasMoved=true;b[m.fy][toX]=rook}}
  p.x=m.tx;p.y=m.ty;p.hasMoved=true;if(p.kind==='p'&&(m.ty===0||m.ty===7)){p.kind='q';p.ability=null;p.maxHp=p.star===1?1:2;p.hp=Math.min(p.hp,p.maxHp)}b[m.ty][m.tx]=p;if(m.double)b.ep={x:m.tx,y:m.ty};return b}
