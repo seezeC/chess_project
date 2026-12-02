@@ -128,6 +128,7 @@ function findKing(board, color) {
 }
 
 function squareAttacked(board, x, y, byColor) {
+  if (board[y]?.[x]?.fusionProtected) return false;
   const pawnSourceY = y - (byColor === 'w' ? 1 : -1);
   for (const pawnSourceX of [x - 1, x + 1]) {
     const piece = board[pawnSourceY]?.[pawnSourceX];
@@ -181,6 +182,7 @@ function pseudoMoves(state, color) {
     const target = board[ty][tx];
     if (target?.color === color) return;
     if (target?.kind === 'q' && target.ability === 'goddess' && target.goddessAwake) return;
+    if (target?.fusionProtected) return;
     if (target?.ability === 'assassin' && !piece.isRoyal) return;
     if (piece.ability === 'assassin' && target && !(target.kind === 'k' && target.isRoyal)) return;
     if (piece.kind === 'r' && piece.ability === 'fortify' && target && ((fy === 0 || fy === 7) && tx === fx || (fx === 0 || fx === 7) && ty === fy)) extra = { ...extra, fortify: true };
@@ -302,7 +304,7 @@ function pseudoMoves(state, color) {
   return moves;
 }
 
-function roomStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
+function roomStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
 function roomMagnetStrike(board,color){
   const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color),pairs=[],active=new Map(rooks.map(piece=>[piece.id,new Set()]));
   for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;pairs.push([a,b]);active.get(a.id).add(b.id);active.get(b.id).add(a.id);}
@@ -390,6 +392,8 @@ function roomInSanctuary(board,color,x,y){return board.flat().some(rook=>rook?.k
 function roomSanctuaryPathClear(board,color,move){
   const piece=board[move.fy]?.[move.fx];if(!piece||piece.kind==='n'||move.kingSwap||move.generalCastle||move.mount||move.dismount||move.feed||move.fortify)return true;
   const from=roomInSanctuary(board,color,move.fx,move.fy),dx=move.tx-move.fx,dy=move.ty-move.fy;if(dx&&dy&&Math.abs(dx)!==Math.abs(dy)||!dx&&!dy)return true;
+  const to=roomInSanctuary(board,color,move.tx,move.ty),target=board[move.ty]?.[move.tx],captures=move.ep||!!target&&target.color!==color;
+  if(from&&!to&&!captures)return false;
   const sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.max(Math.abs(dx),Math.abs(dy));let leftSanctuary=!from;
   for(let step=1;step<=distance;step++){if(roomInSanctuary(board,color,move.fx+sx*step,move.fy+sy*step)){if(leftSanctuary)return false;}else leftSanctuary=true;}
   return true;
@@ -417,7 +421,7 @@ function createGame() {
 function positionKey(game) {
   let rows = '';
   for (let y = 7; y >= 0; y--) for (let x = 0; x < 8; x++) {
-    const piece = game.board[y][x],rider=piece?.rider?`${piece.rider.kind}:${piece.rider.id}:${piece.rider.ability||'-'}`:'-';rows += piece ? `${piece.color}${piece.kind}${piece.star || 1}:${piece.hp || 1}:${piece.ability || '-'}:${piece.immobilized || 0}:${piece.captureCount||0}:${piece.windmillStep||0}:${piece.windmillLastAxis||'-'}:${piece.maceMoves||0}:${piece.horseStep||0}:${piece.goddessTurns||0}:${piece.goddessAwake?1:0}:${piece.gateTurnCount||0}:${piece.magnetUsed?1:0}:${(piece.magnetLinks||[]).slice().sort().join('.')}:${piece.trueKingTurns||0}:${(piece.growthMoves||[]).join('.')}:${piece.growthSize||0}:${piece.madKnightActive?1:0}:${piece.fusionActive?1:0}:${rider},` : '__,';
+    const piece = game.board[y][x],rider=piece?.rider?`${piece.rider.kind}:${piece.rider.id}:${piece.rider.ability||'-'}`:'-';rows += piece ? `${piece.color}${piece.kind}${piece.star || 1}:${piece.hp || 1}:${piece.ability || '-'}:${piece.immobilized || 0}:${piece.captureCount||0}:${piece.windmillStep||0}:${piece.windmillLastAxis||'-'}:${piece.maceMoves||0}:${piece.horseStep||0}:${piece.goddessTurns||0}:${piece.goddessAwake?1:0}:${piece.gateTurnCount||0}:${piece.magnetUsed?1:0}:${(piece.magnetLinks||[]).slice().sort().join('.')}:${piece.trueKingTurns||0}:${(piece.growthMoves||[]).join('.')}:${piece.growthSize||0}:${piece.madKnightActive?1:0}:${piece.fusionActive?1:0}:${piece.fusionProtected?1:0}:${rider},` : '__,';
   }
   let castling = '';
   for (const color of ['w', 'b']) {
@@ -463,7 +467,7 @@ function gameResult(game, checkDrawRules = true) {
   return null;
 }
 function createRoom() {
-  return { code: roomCode(), players: new Map(), owner: null, ready: { w: false, b: false }, started: false, game: null, round: 1, phase: 'lobby', preps: null, revolution: { w: false, b: false }, democracyActive: { w: false, b: false }, empressActive: { w: false, b: false }, lastActivity: Date.now() };
+  return { code: roomCode(), players: new Map(), owner: null, ready: { w: false, b: false }, started: false, game: null, round: 1, phase: 'lobby', preps: null, revolution: { w: false, b: false }, democracyActive: { w: false, b: false }, empressActive: { w: false, b: false }, drawOffer: null, lastActivity: Date.now() };
 }
 
 function startRoom(room) {
@@ -483,12 +487,6 @@ function startRoom(room) {
         board[y][x] = { ...saved, color: side, x, y, home: { x, y }, hasMoved: false, alive: true };
       }
     }
-    for(const side of ['w','b']){
-      const bishops=board.flat().filter(piece=>piece?.color===side&&piece.kind==='b'&&piece.ability==='fusion');
-      const consumedIds=new Set();
-      for(let i=0;i+1<bishops.length;i+=2){const survivor=bishops[i],consumed=bishops[i+1];survivor.fusionActive=true;board[consumed.y][consumed.x]=null;consumedIds.add(consumed.id);}
-      if(consumedIds.size)room.preps[side].units=room.preps[side].units.filter(piece=>!consumedIds.has(piece.id));
-    }
     const now = Date.now();
     room.game = { board, side: 'w', ep: null, halfmoveClock: 0, repetitions: new Map(), finished: false, clocks: { w: 300000, b: 300000 }, turnStartedAt: now, stageMoves: 0, pendingExtra: null, democracyActive: {...(room.democracyActive||{w:false,b:false})}, empressActive: {...(room.empressActive||{w:false,b:false})} };
     room.game.repetitions.set(positionKey(room.game), 1);
@@ -496,7 +494,7 @@ function startRoom(room) {
     room.preps = null;
   }
   if(room.game)room.game.round=room.round;
-  room.started = true;room.phase = 'battle';room.lastActivity = Date.now();
+  room.started = true;room.phase = 'battle';room.drawOffer=null;room.lastActivity = Date.now();
   return true;
 }
 
@@ -554,11 +552,6 @@ function validateRoomPrep(raw, room, side) {
     }
     units.push(saved);
   }
-  const fusionCandidates=units.filter(unit=>unit.inField&&unit.kind==='b'&&unit.ability==='fusion');
-  for(let i=0;i+1<fusionCandidates.length;i+=2){
-    const survivor=fusionCandidates[i],consumed=fusionCandidates[i+1];survivor.fusionActive=true;
-    units.splice(units.indexOf(consumed),1);cost-=ROOM_KIND_COST.b*consumed.star+ROOM_ABILITY_COST.b;
-  }
   const hasEmpress=units.some(piece=>piece.kind==='q'&&piece.ability==='empress');
   const canContinueWithoutKing=!!room?.democracyActive?.[side]||hasEmpress;
   if((kings!==1&&!(kings===0&&canContinueWithoutKing))||(fieldKings!==1&&!(fieldKings===0&&canContinueWithoutKing))||cost>maxCost)return null;
@@ -569,6 +562,7 @@ function validateRoomPrep(raw, room, side) {
 
 function finishRoomStage(room, outcome, reason) {
   if (!room.game || room.game.finished) return;
+  room.drawOffer = null;
   for(const row of room.game.board)for(let x=0;x<8;x++)if(row[x]?.ephemeral)row[x]=null;
   room.game.finished = true;room.started = false;room.lastActivity = Date.now();
   if (room.round < 4) {
@@ -582,6 +576,7 @@ function finishRoomStage(room, outcome, reason) {
 
 function finishRoomCampaign(room, outcome, reason) {
   if (!room.game || room.game.finished) return;
+  room.drawOffer = null;
   room.game.finished = true;room.started = false;room.phase = 'finished';room.lastActivity = Date.now();
   sendRoom(room, { type: 'end', outcome, reason, clocks: { ...room.game.clocks } });
 }
@@ -705,11 +700,12 @@ function handleMove(peer, room, rawMove) {
     if (backstep || madKnight || ring) extra = legalMoves({ ...game, side: peer.side }, peer.side).some(next => game.board[next.fy][next.fx]?.id === moverId);
   }
   extra=extraIds.length>0||extra;
-  game.pendingExtra = extra ? { side: peer.side, pieceId: extraIds[0]||moverId, ...(extraIds.length?{extraIds}: {}) } : null;
+  game.pendingExtra = extra ? { side: peer.side, pieceId: extraIds[0]||moverId, ...(extraIds.length?{type:'idol',extraIds}: {}) } : null;
   game.side = extra ? peer.side : opposite(peer.side); if(!extra&&inCheck(game.board,game.side)&&legalMoves(game,game.side).length===0){game.side=peer.side;game.turnStartedAt=now;}
   if (!extra) {
     const king = game.board.flat().find(piece => piece?.color === peer.side && piece.kind === 'k' && piece.isRoyal);
     if (king?.immobilized > 0) king.immobilized--;
+    for(const piece of game.board.flat())if(piece?.fusionProtected&&piece.color!==peer.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}
   }
   if (peer.side === 'b' && !extra) game.stageMoves = (game.stageMoves || 0) + 1;
   if (!extra) { const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1); }
@@ -776,7 +772,7 @@ function handleRoomAbility(peer, room, message) {
   } else if (action === 'abduct') {
     if (unit.kind !== 'q' || unit.ability !== 'abduct' || ![targetX, targetY, toX, toY].every(Number.isInteger) || ![targetX, targetY, toX, toY].every(value => value >= 0 && value < 8)) return sendError(peer, '염동력자 능력 요청이 올바르지 않습니다.');
     const target = board[targetY][targetX];
-    if (!target || target.color === peer.side || target.kind === 'decoy') return sendError(peer, '퀸 행마선에 있는 적 기물을 선택해 주세요.');
+    if (!target || target.color === peer.side || target.kind === 'decoy' || target.fusionProtected) return sendError(peer, '퀸 행마선에 있는 이동 가능한 적 기물을 선택해 주세요.');
     const destinations=queenSlideDestinations(board,x,y,targetX,targetY);
     if(!destinations.some(square=>square.x===toX&&square.y===toY))return sendError(peer,'같은 퀸 행마선의 빈칸으로 당기거나 밀어야 합니다.');
     if(!roomSanctuaryPathClear(board,target.color,{fx:targetX,fy:targetY,tx:toX,ty:toY}))return sendError(peer,'성기사의 성역은 나이트 이외의 적 기물이 통과할 수 없습니다.');
@@ -784,11 +780,11 @@ function handleRoomAbility(peer, room, message) {
     if(target.isRoyal&&inCheck(board,target.color))return sendError(peer,'킹을 체크 상태로 옮길 수 없습니다.');
   } else if (action === 'sniper') {
     if(unit.kind!=='b'||unit.ability!=='sniper'||unit.sniperUsedRound===room.round||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'저격수 능력을 사용할 수 없습니다.');
-    const target=board[targetY][targetX];if(!target||target.color===peer.side||target.kind==='k')return sendError(peer,'킹을 제외한 적 기물을 선택해 주세요.');
+    const target=board[targetY][targetX];if(!target||target.color===peer.side||target.kind==='k'||target.fusionProtected)return sendError(peer,'킹을 제외한 이동 가능한 적 기물을 선택해 주세요.');
     unit.sniperUsedRound=room.round;board[targetY][targetX]=null;
   } else if (action === 'wizard') {
     if(unit.kind!=='b'||unit.ability!=='wizard'||![targetX,targetY,toX,toY].every(Number.isInteger)||![targetX,targetY,toX,toY].every(value=>value>=0&&value<8))return sendError(peer,'마법사 능력 요청이 올바르지 않습니다.');
-    const target=board[targetY][targetX];if(!target||target.kind==='decoy'||!bishopRayClear(board,x,y,targetX,targetY))return sendError(peer,'비숍 대각선 시야에 있는 기물을 선택해 주세요.');
+    const target=board[targetY][targetX];if(!target||target.kind==='decoy'||target.fusionProtected||!bishopRayClear(board,x,y,targetX,targetY))return sendError(peer,'비숍 대각선 시야에 있는 이동 가능한 기물을 선택해 주세요.');
     if(!roomSanctuaryPathClear(board,target.color,{fx:targetX,fy:targetY,tx:toX,ty:toY}))return sendError(peer,'성기사의 성역은 나이트 이외의 적 기물이 통과할 수 없습니다.');
     board[targetY][targetX]=null;
     if(board[toY][toX]||!bishopRayClear(board,x,y,toX,toY))return sendError(peer,'비숍 대각선 안 빈칸으로 이동해야 합니다.');
@@ -805,6 +801,7 @@ function handleRoomAbility(peer, room, message) {
   const king = game.board.flat().find(piece => piece?.color === peer.side && piece.kind === 'k' && piece.isRoyal);
   if (king?.immobilized > 0) king.immobilized--;
   game.side = opposite(peer.side); if(inCheck(game.board,game.side)&&legalMoves(game,game.side).length===0){game.side=peer.side;game.turnStartedAt=now;} game.stageMoves = (game.stageMoves || 0) + (peer.side === 'b' ? 1 : 0);
+  for(const piece of game.board.flat())if(piece?.fusionProtected&&piece.color!==peer.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}
   const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1);
   sendRoom(room, { type: 'ability', side: peer.side, action, x, y, targetX, targetY, toX, toY, decoyId, nextSide: game.side, clocks: { ...game.clocks } });
   if(empressCaptured){finishRoomCampaign(room,peer.side,'황후 퀸이 잡혔습니다.');return;}
@@ -861,6 +858,35 @@ function handle(peer, message) {
   const room = peer.room;
   if (!room || room.players.get(peer.side) !== peer) return sendError(peer, '먼저 방을 만들거나 입장하세요.');
   room.lastActivity = Date.now();
+  if (message.type === 'draw-offer') {
+    if (Object.keys(message).some(key => key !== 'type') || room.phase !== 'battle' || !room.game || room.game.finished || room.game.pendingExtra) return sendError(peer, '지금은 무승부를 제안할 수 없습니다.');
+    if (room.drawOffer) return sendError(peer, '이미 무승부 요청이 진행 중입니다.');
+    room.drawOffer = { from: peer.side, at: Date.now() };
+    send(peer, { type: 'draw-offer-sent' });
+    send(room.players.get(opposite(peer.side)), { type: 'draw-request', from: peer.side });
+    return;
+  }
+  if (message.type === 'draw-response') {
+    if (Object.keys(message).some(key => !['type','accept'].includes(key)) || typeof message.accept !== 'boolean' || !room.drawOffer || room.drawOffer.from === peer.side || room.phase !== 'battle') return sendError(peer, '응답할 무승부 요청이 없습니다.');
+    const offerer=room.players.get(room.drawOffer.from);room.drawOffer=null;
+    if(message.accept){finishRoomCampaign(room,'draw','무승부 합의');return;}
+    send(offerer,{type:'draw-declined'});send(peer,{type:'draw-response-sent',accept:false});return;
+  }
+  if (message.type === 'idol-finish') {
+    const game=room.game;
+    if (Object.keys(message).some(key=>key!=='type') || room.phase!=='battle' || !game || game.finished || peer.side!==game.side || game.pendingExtra?.side!==peer.side || !game.pendingExtra?.extraIds?.length) return sendError(peer,'마칠 아이돌 추가 이동이 없습니다.');
+    const now=Date.now(),elapsed=Math.max(0,now-game.turnStartedAt);game.clocks[peer.side]=Math.max(0,game.clocks[peer.side]-elapsed);
+    if(game.clocks[peer.side]<=0)return finishRoomOnTimeout(room,peer.side);
+    game.pendingExtra=null;game.side=opposite(peer.side);game.turnStartedAt=now;
+    if(peer.side==='b')game.stageMoves=(game.stageMoves||0)+1;
+    for(const piece of game.board.flat())if(piece?.fusionProtected&&piece.color!==peer.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}
+    const traitWinner=roomEndSideTurn(game,peer.side),key=positionKey(game);game.repetitions.set(key,(game.repetitions.get(key)||0)+1);
+    sendRoom(room,{type:'idol-finish',side:peer.side,nextSide:game.side,clocks:{...game.clocks}});
+    if(traitWinner){finishRoomCampaign(room,traitWinner,'진정한 왕이 15턴을 생존했습니다.');return;}
+    const ending=gameResult(game,room.round>=4);if(ending){if(ending.reason==='킹이 직접 잡혔습니다.')finishRoomCampaign(room,ending.outcome,ending.reason);else finishRoomStage(room,ending.outcome,ending.reason);return;}
+    const stageLimit=({1:8,2:14,3:20})[room.round];if(stageLimit&&game.stageMoves>=stageLimit)finishRoomStage(room,'draw',`${stageLimit}수 종료 · 정비 단계로 이동합니다.`);
+    return;
+  }
   if (message.type === 'begin') {
     if (peer !== room.owner) return sendError(peer, '방 생성자만 게임을 시작할 수 있습니다.');
     if (room.phase !== 'lobby' || room.round !== 1) return sendError(peer, '새 방의 첫 대국에서만 시작할 수 있습니다.');
@@ -985,3 +1011,51 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 server.listen(PORT, '0.0.0.0', () => console.log(`Chess room server listening on port ${PORT}`));
+
+// Fusion bishops activate when their pair first comes within one square after
+// a game starts. Their moves are generated and applied as one server-checked
+// action; the follower is protected until the opponent finishes a move.
+function roomFusionPair(board,piece){
+  if(!piece||piece.kind!=='b'||piece.ability!=='fusion')return null;
+  const others=board.flat().filter(unit=>unit&&unit.id!==piece.id&&unit.color===piece.color&&unit.kind==='b'&&unit.ability==='fusion');
+  const adjacent=others.find(unit=>Math.max(Math.abs(unit.x-piece.x),Math.abs(unit.y-piece.y))===1);
+  if(adjacent){piece.fusionActive=true;adjacent.fusionActive=true;return adjacent;}
+  if(piece.fusionActive)return others.find(unit=>unit.fusionActive)||null;
+  return null;
+}
+function roomFusionLineClear(board,fromX,fromY,toX,toY,ignoredIds=new Set()){
+  const dx=toX-fromX,dy=toY-fromY;if(!dx||Math.abs(dx)!==Math.abs(dy))return false;
+  const sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.abs(dx);
+  for(let step=1;step<distance;step++){const blocker=board[fromY+sy*step]?.[fromX+sx*step];if(blocker&&!ignoredIds.has(blocker.id))return false;}
+  return true;
+}
+const roomPseudoMovesBeforeFusion= pseudoMoves;
+pseudoMoves=function(state,color){
+  const board=state.board,units=board.flat().filter(Boolean);
+  for(const piece of units.filter(unit=>unit.kind==='b'&&unit.ability==='fusion'))roomFusionPair(board,piece);
+  const generated=roomPseudoMovesBeforeFusion(state,color);
+  return generated.flatMap(move=>{
+    const piece=board[move.fy]?.[move.fx];if(piece?.kind!=='b'||piece.ability!=='fusion')return[move];
+    const partner=roomFusionPair(board,piece);if(!partner)return move.fx!==move.tx&&Math.abs(move.tx-move.fx)===Math.abs(move.ty-move.fy)?[move]:[];
+    const dx=move.tx-move.fx,dy=move.ty-move.fy;
+    if(!dx||Math.abs(dx)!==Math.abs(dy))return[];
+    const partnerTx=partner.x+dx,partnerTy=partner.y+dy;
+    if(!inside(partnerTx,partnerTy))return[];
+    const probe=cloneBoard(board),mainTarget=probe[move.ty][move.tx];probe[move.fy][move.fx]=null;
+    if(mainTarget?.color!==piece.color)probe[move.ty][move.tx]=null;
+    if(!roomFusionLineClear(probe,partner.x,partner.y,partnerTx,partnerTy,new Set([piece.id])))return[];
+    const followerTarget=probe[partnerTy][partnerTx];if(followerTarget?.color===piece.color||followerTarget?.fusionProtected)return[];
+    return[{...move,fusionPartnerId:partner.id,partnerFx:partner.x,partnerFy:partner.y,partnerTx,partnerTy}];
+  });
+};
+const roomApplyChessMoveBeforeFusion=applyChessMove;
+applyChessMove=function(state,move){
+  const plain={...move};for(const key of ['fusionPartnerId','partnerFx','partnerFy','partnerTx','partnerTy'])delete plain[key];
+  const primary=roomApplyChessMoveBeforeFusion(state,plain);if(!move.fusionPartnerId)return primary;
+  const partner=primary.board.flat().find(unit=>unit?.id===move.fusionPartnerId);if(!partner)return primary;
+  if(partner.x!==move.partnerFx||partner.y!==move.partnerFy)return primary;
+  const follower=roomApplyChessMoveBeforeFusion({...state,board:primary.board,ep:primary.ep},{fx:partner.x,fy:partner.y,tx:move.partnerTx,ty:move.partnerTy});
+  const surviving= follower.board.flat().find(unit=>unit?.id===move.fusionPartnerId);
+  if(surviving){surviving.fusionActive=true;surviving.fusionProtected=true;surviving.fusionProtectionOwner=surviving.color;}
+  return{...follower,capture:!!primary.capture||!!follower.capture,pawnMove:!!primary.pawnMove||!!follower.pawnMove};
+};
