@@ -475,7 +475,7 @@ const TRAIT_PIECE_IMAGE_FILES={
   p:{charge:'squire.webp',claw:'lobster.svg',vanguard:'standard-bearer.webp','little-bishop':'fanatic.svg',bulldozer:'monsignor.svg',revolution:'standard-bearer.webp'},
   n:{unicorn:'unicorn.svg','assassin-knight':'assassin.svg',mount:'chancellor.svg'},
   b:{wizard:'cardinal.svg'},
-  r:{fortify:'man.svg',cannon:'@r_cannon.svg',paladin:'@r_paladin.webp',gate:'@r_gate.svg',magnet:'@r_magnet.svg'},
+  r:{fortify:'man.svg',cannon:'@r_cannon.svg',mace:'mace.svg',paladin:'@r_paladin.webp',gate:'@r_gate.svg',magnet:'@r_magnet.svg'},
   q:{assassin:'jester.svg',abduct:'wizard.svg',horse:'amazon.svg',idol:'@q_idol.webp',empress:'@q_empress.svg'},
   k:{zombie:'@k_zombie.webp',schrodinger:'@k_schrodinger.webp',growth:'@k_growth.webp',general:'@k_general.webp',democracy:'@k_democracy.svg'}
 };
@@ -541,20 +541,20 @@ renderBoard=function(...args){
   for(const cell of $('board').children){
     const {x,y}=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[y]?.[x],glyph=cell.querySelector('.piece');
     if(!piece||!glyph)continue;
-    if(S.mode==='sandbox'){glyph.textContent=icon(piece.kind,piece.color);glyph.classList.remove('w','b');glyph.classList.add(piece.color);}
+    if(S.mode==='sandbox'){if(!glyph.querySelector('img'))glyph.textContent=icon(piece.kind,piece.color);glyph.classList.remove('w','b');glyph.classList.add(piece.color);}
     glyph.querySelector('.trait-piece-art')?.remove();
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-art-small',TRAIT_SMALL_ART.has(piece.ability));
     glyph.classList.toggle('trait-art-revolution',piece.kind==='p'&&piece.ability==='revolution');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
-    glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
+    glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&(piece.captureCount||0)>=3);
     glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace'||piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-revolution-red',piece.kind==='p'&&piece.ability==='revolution');
     const artEntry=TRAIT_PIECE_IMAGE_FILES[piece.kind]?.[piece.ability];glyph.classList.toggle('trait-art-color-shared',!!artEntry?.startsWith('@'));
     let img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const traitImage=traitPieceImageUrl(piece);
     if(traitImage){if(!img){img=document.createElement('img');glyph.appendChild(img);}if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
-    else{img?.remove();glyph.classList.remove('trait-art-replaced');}
+    else glyph.classList.remove('trait-art-replaced');
     if(img&&piece.kind==='n'&&piece.ability==='ring')img.alt=`${piece.color==='w'?'백':'흑'} 기둥`;
     if(img&&piece.kind==='r'&&piece.ability==='mace')img.alt=`${piece.color==='w'?'백':'흑'} 철퇴`;
     const art=traitImage?null:traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
@@ -707,11 +707,11 @@ legalMoves=function(board,color,onlyId=null){
 
 function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
 function riftMagnetStrike(board,color){
-  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color),pairs=[],active=new Map(rooks.map(piece=>[piece.id,new Set()]));
-  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;pairs.push([a,b]);active.get(a.id).add(b.id);active.get(b.id).add(a.id);}
-  for(const rook of rooks)rook.magnetLinks=(Array.isArray(rook.magnetLinks)?rook.magnetLinks:[]).filter(id=>active.get(rook.id)?.has(id));
-  for(const [a,b] of pairs){const linked=a.magnetLinks.includes(b.id)&&b.magnetLinks.includes(a.id);if(!linked){const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let x=a.x+dx,y=a.y+dy;while(x!==b.x||y!==b.y){riftStrike(board,x,y,color);x+=dx;y+=dy;}}
-    if(!a.magnetLinks.includes(b.id))a.magnetLinks=[...a.magnetLinks,b.id];if(!b.magnetLinks.includes(a.id))b.magnetLinks=[...b.magnetLinks,a.id];
+  const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color);
+  for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
+    const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;
+    const dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y);let x=a.x+dx,y=a.y+dy;
+    while(x!==b.x||y!==b.y){riftStrike(board,x,y,color);x+=dx;y+=dy;}
   }
 }
 const riftApplyBeforeGrandTraits=applyMove;
@@ -733,7 +733,6 @@ applyMove=function(board,move){
     piece.maceMoves=(piece.maceMoves||0)+1;
     if(piece.maceMoves%2===0){const dx=Math.sign(move.tx-before.x),dy=Math.sign(move.ty-before.y);riftStrike(next,move.tx+dx,move.ty+dy,piece.color);riftStrike(next,move.tx-dx,move.ty-dy,piece.color);}
   }
-  riftMagnetStrike(next,piece?.color);
   return next;
 };
 
@@ -750,6 +749,7 @@ function riftEndTurn(board,color){
       if(empty.length){let seed=piece.id.length*37+piece.gateTurnCount*71+(S.round||1)*13;for(const ch of piece.id)seed=(seed*33+ch.charCodeAt(0))>>>0;const at=empty[seed%empty.length],spawn={id:`${color}_gate_${seed.toString(36)}_${piece.gateTurnCount}`,color,kind:'p',x:at.x,y:at.y,home:{x:at.x,y:at.y},origin:{x:at.x,y:at.y},star:1,hp:1,maxHp:1,ability:null,isRoyal:false,hasMoved:false,alive:true,inField:true,summonedByGate:true};board[at.y][at.x]=spawn;const roster=color==='w'?S.white:S.black;if(!roster.some(unit=>unit.id===spawn.id))roster.push(copyPiece(spawn));}
     }
   }
+  riftMagnetStrike(board,color);
   return trueKingWins;
 }
 function riftDeclareTraitWin(color,reason){if(S.mode==='sandbox')return;const owner=S.playerColor||'w';S.mode='finished';S.finish={outcome:color===owner?'win':'loss',reason};S.selected=null;S.legal=[];showFinal();}
@@ -857,7 +857,7 @@ renderBoard=function(...args){
   for(const [key,kinds] of regionCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;cell.classList.add('trait-zone');cell.style.setProperty('--trait-zone-fill',blend(kinds,regionColor,Math.min(.42,.20+.09*(kinds.size-1))));const outlined=[...kinds].filter(kind=>outlineColor[kind]);if(outlined.length)cell.style.setProperty('--trait-zone-outline',blend(outlined,outlineColor));}
   for(const key of outlineCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;for(const [edge,dx,dy] of [['top',0,1],['right',1,0],['bottom',0,-1],['left',-1,0]])if(!outlineCells.has(`${x+dx},${y+dy}`))cell.classList.add(`zone-edge-${edge}`);}
   const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'),wires=[];
-  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+(7-y)*100+(horizontal?jitter:0)}`);}wires.push(`<polyline points="${points.join(' ')}"/>`);}
+  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+(7-y)*100+(horizontal?jitter:0)}`);}wires.push(`<polyline stroke="${a.color==='b'?'#35c765':'#39a8ff'}" points="${points.join(' ')}"/>`);}
   const boardElement=$('board');boardElement.querySelector('.magnet-overlay')?.remove();if(wires.length){const border=parseFloat(getComputedStyle(boardElement).borderLeftWidth)||0,overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','magnet-overlay');overlay.setAttribute('viewBox','0 0 800 800');overlay.setAttribute('aria-hidden','true');overlay.style.inset=`${border}px`;overlay.style.width=`calc(100% - ${border*2}px)`;overlay.style.height=`calc(100% - ${border*2}px)`;overlay.innerHTML=`<defs><filter id="magnetGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g fill="none" stroke="#39a8ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#magnetGlow)">${wires.join('')}</g>`;boardElement.append(overlay);}
   return result;
 };
@@ -901,3 +901,11 @@ document.addEventListener('click',event=>{
 },true);
 
 riftSyncVolumeControl();
+
+const traitSandboxMoveBeforeMagnetTurn=clickSquare;
+clickSquare=function(x,y){
+  const sandboxMove=S.mode==='sandbox'&&S.traitSandboxPlaying&&S.selected&&S.legal.some(move=>move.tx===x&&move.ty===y),side=S.side;
+  const result=traitSandboxMoveBeforeMagnetTurn(x,y);
+  if(sandboxMove&&S.side!==side){riftEndTurn(S.board,side);writeBack(S.board);render();}
+  return result;
+};
