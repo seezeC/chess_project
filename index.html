@@ -250,7 +250,7 @@ body{overflow-x:hidden;min-height:100svh}
 .piece.trait-art-small img{transform:scale(.78)}
 .piece.trait-art-revolution img{transform:scale(.68)}
 .trait-piece-art-windmill-plus{transform:scale(.78);transform-origin:50% 50%}
-.piece.trait-revolution-red img,.sq.three-star .piece.trait-revolution-red img{filter:brightness(0) saturate(100%) invert(15%) sepia(96%) saturate(7496%) hue-rotate(352deg) brightness(96%) contrast(108%) drop-shadow(1px 0 0 #111) drop-shadow(-1px 0 0 #111) drop-shadow(0 1px 0 #111) drop-shadow(0 -1px 0 #111)!important}
+.piece.trait-revolution-red.w img,.sq.three-star .piece.trait-revolution-red.w img{filter:brightness(0) saturate(100%) invert(15%) sepia(96%) saturate(7496%) hue-rotate(352deg) brightness(96%) contrast(108%) drop-shadow(1px 0 0 #111) drop-shadow(-1px 0 0 #111) drop-shadow(0 1px 0 #111) drop-shadow(0 -1px 0 #111)!important}
 .piece.trait-revolution-red.b img,.sq.three-star .piece.trait-revolution-red.b img{filter:brightness(0) saturate(100%) invert(18%) sepia(56%) saturate(5417%) hue-rotate(263deg) brightness(86%) contrast(108%) drop-shadow(1px 0 0 #111) drop-shadow(-1px 0 0 #111) drop-shadow(0 1px 0 #111) drop-shadow(0 -1px 0 #111)!important}
 .piece.mad-knight-active img,.sq.three-star .piece.mad-knight-active img{filter:drop-shadow(0 0 5px #c8202d) drop-shadow(0 0 12px #c8202d99)!important}
 .board{position:relative}
@@ -264,6 +264,11 @@ body{overflow-x:hidden;min-height:100svh}
 .trait-lab-panel.playing .trait-lab-controls{grid-template-columns:1fr}
 .trait-lab-panel.playing #traitGameToggle{grid-column:1/-1}
 .foot a{color:inherit}
+</style>
+<style>
+.trait-goddess-wings{position:absolute;inset:5%;width:90%;height:90%;object-fit:contain;z-index:0;pointer-events:none;opacity:.92}
+.trait-goddess-wings.w{filter:brightness(0) invert(1)}
+#board .piece{position:relative;z-index:1}
 </style>
 </head>
 <body class="start-screen">
