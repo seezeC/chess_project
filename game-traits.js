@@ -9,7 +9,7 @@ for (const [id, name, description] of [
   ['windmill','풍차','비숍과 룩의 행마법을 한 번씩 번갈아 사용합니다.'],
   ['sniper','저격수','라운드마다 한 번, 체스판의 킹을 제외한 적 기물 하나를 목숨 수와 관계없이 제거합니다.'],
   ['wizard','마법사','비숍의 시야에 있는 기물을 골라 비숍의 시야 내 빈칸으로 보냅니다. 비숍은 움직이지 않고 턴을 넘깁니다.'],
-  ['fusion','퓨전','퓨전 비숍 두 개가 필드에 있으면 하나가 사라지고, 생존한 비숍은 룩과 비숍 행마를 모두 얻습니다.'],
+  ['fusion','퓨전','퓨전 비숍 둘이 필드에 함께 올라오면 하나로 합쳐집니다. 남은 비숍은 대각선 비숍 이동과 킹의 한 칸 이동 범위를 함께 사용합니다.'],
 ]) ABILITY_OPTIONS.b.push([id, name, description]);
 for (const [id, name, description] of [
   ['assassin-knight','암살자','기물을 잡으면 원래 위치로 돌아옵니다.'],
@@ -26,13 +26,13 @@ for (const [id, name, description] of [
 for (const [id, name, description] of [
   ['horse','승마','퀸 이동과 나이트 이동을 번갈아 사용합니다.'],
   ['idol','아이돌','퀸은 최대 2칸 이동합니다. 주변 한 칸의 아군은 아이돌 수 뒤에 각자 한 번씩 더 움직입니다.'],
-  ['empress','황후','황후 퀸이 살아 있는 동안 킹이 체크메이트되어도 게임은 끝나지 않습니다. 황후 퀸이 잡히면 게임이 끝납니다.'],
+  ['empress','황후','황후 퀸이 살아 있는 동안 킹이 직접 잡혀도 게임은 계속됩니다. 황후 퀸이 잡히면 게임이 끝납니다.'],
   ['goddess','여신','처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.'],
 ]) ABILITY_OPTIONS.q.push([id, name, description]);
 for (const [id, name, description] of [
   ['growth','폭식 슬라임','처음에는 움직이지 못합니다. 2성 이상 아군 기물을 끌어다 먹이면 그 기물의 행마법을 얻습니다.'],
   ['general','장군','킹사이드 캐슬링만 할 수 있습니다. 경로가 비고 체크 중이 아니면 킹과 아군 기물의 위치를 바꿔 캐슬링합니다.'],
-  ['democracy','민주주의','이 킹이 체크메이트되어도 게임은 끝나지 않습니다. 해당 진영의 기물이 전부 잡혀야 패배합니다.'],
+  ['democracy','민주주의','이 킹이 직접 잡혀도 게임은 계속됩니다. 해당 진영의 기물이 전부 잡혀야 패배합니다.'],
   ['true-king','진정한 왕','처음에는 움직이지 못합니다. 체스판에서 자기 차례 15번을 생존하면 즉시 승리합니다.'],
 ]) ABILITY_OPTIONS.k.push([id, name, description]);
 
@@ -52,7 +52,7 @@ pseudo = function(board, x, y) {
     const moves = [];
     for (const dx of [-1, 1]) {
       const tx = x + dx, ty = y + direction, target = board[ty]?.[tx];
-      if (inside(tx, ty) && (!target || (target.color !== color && !target.isRoyal))) moves.push({fx:x,fy:y,tx,ty,littleBishop:true});
+      if (inside(tx, ty) && (!target || (target.color !== color))) moves.push({fx:x,fy:y,tx,ty,littleBishop:true});
     }
     return moves;
   }
@@ -73,7 +73,7 @@ pseudo = function(board, x, y) {
         }
         const target=board[ny][nx];
         if(target){
-          if(target.color!==color&&!target.isRoyal&&target.ability!=='assassin'){
+          if(target.color!==color&&target.ability!=='assassin'){
             const key=`${nx},${ny}`;if(!emitted.has(key)){reflected.push({fx:x,fy:y,tx:nx,ty:ny});emitted.add(key);}
           }
           break;
@@ -96,14 +96,14 @@ pseudo = function(board, x, y) {
         if (!inside(tx,ty)) break;
         const target=board[ty][tx];
         if (!target) orthogonal.push({fx:x,fy:y,tx,ty});
-        else { if (target.color!==color&&!target.isRoyal&&target.ability!=='assassin') orthogonal.push({fx:x,fy:y,tx,ty});break; }
+        else { if (target.color!==color&&target.ability!=='assassin') orthogonal.push({fx:x,fy:y,tx,ty});break; }
       }
       if (piece.ability === 'fusion'&&piece.fusionActive) {
         const diagonals=[];
         for(const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]])for(let d=1;d<8;d++){
           const tx=x+dx*d,ty=y+dy*d;if(!inside(tx,ty))break;const target=board[ty][tx];
           if(!target)diagonals.push({fx:x,fy:y,tx,ty});
-          else{if(target.color!==color&&!target.isRoyal&&target.ability!=='assassin')diagonals.push({fx:x,fy:y,tx,ty});break;}
+          else{if(target.color!==color&&target.ability!=='assassin')diagonals.push({fx:x,fy:y,tx,ty});break;}
         }
         moves=orthogonal.concat(diagonals);
       } else moves=orthogonal;
@@ -151,7 +151,7 @@ applyMove = function(board, move) {
   }
   if(moved&&moved.kind==='p'&&moved.ability==='bulldozer'){
     const toY=moved.y+(moved.color==='w'?1:-1),ahead=next[toY]?.[moved.x];
-    if(inside(moved.x,toY)&&(!ahead||ahead.color!==moved.color&&!ahead.isRoyal&&!(ahead.kind==='q'&&ahead.ability==='goddess'&&ahead.goddessAwake))){
+    if(inside(moved.x,toY)&&(!ahead||ahead.color!==moved.color&&!(ahead.kind==='q'&&ahead.ability==='goddess'&&ahead.goddessAwake))){
       if(ahead&&ahead.hp>1)ahead.hp--;
       else{next[moved.y][moved.x]=null;moved.y=toY;if(ahead)next[toY][moved.x]=null;next[toY][moved.x]=moved;next.ep=null;}
     }
@@ -367,6 +367,7 @@ function traitHandleAbilitySquare(x,y) {
     if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;
     const source=S.board.flat().find(piece=>piece?.id===mode.pieceId),target=S.board[mode.targetY]?.[mode.targetX];
     if(!source||!target)return;
+    if(!riftSanctuaryPathClear(S.board,target.color,{fx:target.x,fy:target.y,tx:x,ty:y})){riftPlayRejectedActionBeep();return;}
     if(S.gameMode==='multi'&&S.mode==='roomBattle'){roomSend({type:'ability',action:'wizard',x:source.x,y:source.y,targetX:mode.targetX,targetY:mode.targetY,toX:x,toY:y});S.abilityMode=null;S.legal=[];render();return;}
     traitApplyLocalAction('wizard',source,target,{x,y});return;
   }
@@ -688,7 +689,7 @@ pseudo=function(board,x,y){
   if(piece.kind==='k'&&piece.ability==='true-king')return[];
   if(piece.kind==='k'&&piece.ability==='growth'&&!(piece.growthMoves||[]).length)return[];
   if(piece.kind==='q'&&piece.ability==='horse'&&(piece.horseStep||0)%2===1){
-    return KNIGHT_DIRS.map(([dx,dy])=>({fx:x,fy:y,tx:x+dx,ty:y+dy})).filter(move=>inside(move.tx,move.ty)&&(!board[move.ty][move.tx]||board[move.ty][move.tx].color!==piece.color&&!board[move.ty][move.tx].isRoyal));
+    return KNIGHT_DIRS.map(([dx,dy])=>({fx:x,fy:y,tx:x+dx,ty:y+dy})).filter(move=>inside(move.tx,move.ty)&&(!board[move.ty][move.tx]||board[move.ty][move.tx].color!==piece.color));
   }
   let moves=riftBasePseudoAfterCurrentTraits(board,x,y);
   if(piece.kind==='k'&&piece.ability==='growth')for(const kind of piece.growthMoves||[]){
@@ -730,13 +731,12 @@ legalMoves=function(board,color,onlyId=null){
     const source=board[move.fy][move.fx],target=board[move.ty][move.tx];
     if(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&source.color!==target.color)return false;
     if(target?.kind==='r'&&target.ability==='paladin'&&source.color!==target.color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))return false;
-    if(riftInSanctuary(board,color,move.fx,move.fy)&&!riftInSanctuary(board,color,move.tx,move.ty))return false;
-    if(riftInSanctuary(board,color,move.tx,move.ty))return false;
+    if(!riftSanctuaryPathClear(board,color,move))return false;
     return true;
   });
   if(riftProtectedKingSide(board,color)&&inCheck(board,color)){
     const pseudoMoves=pieces.filter(piece=>piece.color===color).flatMap(piece=>pseudo(board,piece.x,piece.y));
-    moves=pseudoMoves.filter(move=>{const target=board[move.ty][move.tx];return !(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&target.color!==color)&&!(target?.kind==='r'&&target.ability==='paladin'&&target.color!==color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))&&!riftInSanctuary(board,color,move.tx,move.ty)&&!(riftInSanctuary(board,color,move.fx,move.fy)&&!riftInSanctuary(board,color,move.tx,move.ty));});
+    moves=pseudoMoves.filter(move=>{const target=board[move.ty][move.tx];return !(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&target.color!==color)&&!(target?.kind==='r'&&target.ability==='paladin'&&target.color!==color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))&&riftSanctuaryPathClear(board,color,move);});
   }
   return moves;
 };
@@ -776,7 +776,7 @@ function riftEndTurn(board,color){
   let trueKingWins=false;
   for(const piece of board.flat().filter(unit=>unit?.color===color)){
     if(piece.kind==='q'&&piece.ability==='goddess'){
-      piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10)piece.goddessAwake=true;
+      piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10){piece.goddessAwake=true;piece.maxHp=2000;piece.hp=2000;}
     }
     if(piece.kind==='k'&&piece.ability==='true-king'){piece.trueKingTurns=(piece.trueKingTurns||0)+1;if(piece.trueKingTurns>=15)trueKingWins=true;}
     if(piece.kind==='r'&&piece.ability==='gate'&&(piece.x===0||piece.x===7)&&(piece.y===0||piece.y===7)){
@@ -900,10 +900,10 @@ renderBoard=function(...args){
 
 attacked=function(board,x,y,byColor){
   const targetTeam=byColor==='w'?'b':'w';
-  if(riftInSanctuary(board,targetTeam,x,y))return false;
+  if(riftInSanctuary(board,targetTeam,x,y)&&!board.some((row,sy)=>row.some((piece,sx)=>piece?.color===byColor&&piece.kind==='n'&&KNIGHT_DIRS.some(([dx,dy])=>sx+dx===x&&sy+dy===y))))return false;
   const test=cloneBoard(board);for(const row of test)for(const piece of row)if(piece?.kind==='k'){piece.ability=null;piece.hasMoved=true;}
   test[y][x]={id:'__rift_attack_target__',color:targetTeam,kind:'decoy',x,y,star:1,hp:1,maxHp:1,isRoyal:false,ability:null};
-  return test.some((row,sy)=>row.some((piece,sx)=>piece?.color===byColor&&pseudo(test,sx,sy).some(move=>move.tx===x&&move.ty===y)));
+  return test.some((row,sy)=>row.some((piece,sx)=>piece?.color===byColor&&pseudo(test,sx,sy).some(move=>move.tx===x&&move.ty===y&&riftSanctuaryPathClear(test,byColor,move))));
 };
 playChessComSound=function(name){
   if(riftVolumeLevel===0)return;
@@ -938,3 +938,173 @@ document.addEventListener('click',event=>{
 
 riftSyncVolumeControl();
 
+/* Requested endgame and royal-capture rules. */
+function riftFusionMoves(board,piece,x,y){
+  const moves=[],seen=new Set(),add=(tx,ty)=>{if(!inside(tx,ty))return;const target=board[ty][tx];if(target?.color===piece.color||target?.ability==='assassin'&&!piece.isRoyal||target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;const key=tx+','+ty;if(!seen.has(key)){seen.add(key);moves.push({fx:x,fy:y,tx,ty});}};
+  for(const[dx,dy]of [[1,1],[1,-1],[-1,1],[-1,-1]])for(let d=1;d<8;d++){const tx=x+dx*d,ty=y+dy*d;if(!inside(tx,ty))break;const target=board[ty][tx];if(target){if(target.color!==piece.color)add(tx,ty);break;}add(tx,ty);}
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)if(dx||dy)add(x+dx,y+dy);
+  return moves;
+}
+const riftRequestedPseudoBefore=pseudo;
+pseudo=function(board,x,y){
+  const piece=board?.[y]?.[x];if(!piece)return[];
+  if(piece.kind==='b'&&piece.ability==='fusion'&&(piece.fusionActive||board.flat().filter(other=>other?.color===piece.color&&other.kind==='b'&&other.ability==='fusion').length>=2))return riftFusionMoves(board,piece,x,y);
+  return riftRequestedPseudoBefore(board,x,y);
+};
+const riftRequestedLegalBefore=legalMoves;
+legalMoves=function(board,color,onlyId=null){
+  const allowed=move=>{
+    const source=board?.[move.fy]?.[move.fx];
+    if(!source||source.kind==='n'||move.kingSwap||move.generalCastle||move.mount||move.dismount||move.feed)return true;
+    return riftSanctuaryPathClear(board,color,move);
+  };
+  const safe=riftRequestedLegalBefore(board,color,onlyId).filter(allowed);
+  if(safe.length||!inCheck(board,color))return safe;
+  const candidates=board.flat().filter(piece=>piece?.color===color&&(!onlyId||piece.id===onlyId)).flatMap(piece=>pseudo(board,piece.x,piece.y));
+  return candidates.filter(move=>allowed(move)&&!(board[move.ty][move.tx]?.kind==='q'&&board[move.ty][move.tx]?.ability==='goddess'&&board[move.ty][move.tx]?.goddessAwake));
+};
+const riftRequestedAttackBefore=attacked;
+attacked=function(board,x,y,byColor){
+  const targetColor=byColor==='w'?'b':'w';
+  if(riftInSanctuary(board,targetColor,x,y)){
+    const knightCanAttack=board.some((row,sy)=>row.some((piece,sx)=>piece?.color===byColor&&piece.kind==='n'&&KNIGHT_DIRS.some(([dx,dy])=>sx+dx===x&&sy+dy===y)));
+    if(!knightCanAttack)return false;
+  }
+  return riftRequestedAttackBefore(board,x,y,byColor);
+};
+function riftSanctuaryPathClear(board,color,move){
+  const piece=board?.[move.fy]?.[move.fx];if(!piece||piece.kind==='n'||move.kingSwap||move.generalCastle||move.mount||move.dismount||move.feed||move.fortify)return true;
+  const from=riftInSanctuary(board,color,move.fx,move.fy),dx=move.tx-move.fx,dy=move.ty-move.fy;if(dx&&dy&&Math.abs(dx)!==Math.abs(dy)||!dx&&!dy)return true;
+  const sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.max(Math.abs(dx),Math.abs(dy));let leftSanctuary=!from;
+  for(let step=1;step<=distance;step++){if(riftInSanctuary(board,color,move.fx+sx*step,move.fy+sy*step)){if(leftSanctuary)return false;}else leftSanctuary=true;}
+  return true;
+}
+function riftKingProtected(color,board=S.board){
+  if(!S.kingProtection)S.kingProtection={w:false,b:false};
+  if(board?.flat().some(piece=>piece?.color===color&&piece.kind==='k'&&piece.ability==='democracy'))S.kingProtection[color]=true;
+  return !!S.kingProtection[color]||!!board?.flat().some(piece=>piece?.color===color&&piece.kind==='q'&&piece.ability==='empress');
+}
+function riftKingCanBeAbsent(color){
+  const roster=color==='w'?S.white:S.black;
+  return riftKingProtected(color,S.board)||!!roster?.some(piece=>piece?.alive&&piece.inField&&piece.kind==='q'&&piece.ability==='empress');
+}
+const riftRequiredKingCheck=hasFieldKing;
+hasFieldKing=function(){return riftRequiredKingCheck()||riftKingCanBeAbsent('w')&&!S.board?.flat().some(piece=>piece?.color==='w'&&piece.kind==='k'&&piece.isRoyal);};
+isCheckmate=function(){return false;};
+finishCheckmate=function(color){
+  S.side=color==='w'?'b':'w';S.selected=null;S.legal=[];S.pendingExtra=null;S.abilityMode=null;
+  S.statusText='체크 상태입니다. 킹을 직접 잡아야 승리합니다.';render();
+  if(S.mode==='battle'&&S.side==='b')setTimeout(botTurn,180);
+};
+const riftRequestedFinishRules=finishByRules;
+finishByRules=function(...args){
+  if(S._directKingEnding)return true;
+  const side=S.side,legal=legalMoves(S.board,side);
+  if(!legal.length&&inCheck(S.board,side)){
+    S.side=side==='w'?'b':'w';S.statusText='체크메이트로 끝나지 않습니다. 상대가 킹을 직접 잡아야 합니다.';
+    render();if(S.mode==='battle'&&S.side==='b')setTimeout(botTurn,180);return false;
+  }
+  if(!S.board?.flat().some(piece=>piece?.color===side&&piece.kind==='k'&&piece.isRoyal)&&riftKingProtected(side,S.board))return false;
+  return riftRequestedFinishRules(...args);
+};
+const riftRequestedLiveMove=applyLiveMove;
+applyLiveMove=function(move){
+  const before=S.board,target=move.ep?before?.[move.fy]?.[move.tx]:before?.[move.ty]?.[move.tx],targetColor=target?.color;
+  const targetWasRoyal=!!target?.isRoyal&&target.kind==='k';
+  if(targetWasRoyal&&target.ability==='democracy')riftKingProtected(targetColor,before);
+  const protectedByEmpress=targetWasRoyal&&before.flat().some(piece=>piece?.color===targetColor&&piece.kind==='q'&&piece.ability==='empress');if(targetWasRoyal&&protectedByEmpress){if(!S.kingProtection)S.kingProtection={w:false,b:false};S.kingProtection[targetColor]=true;}
+  const result=riftRequestedLiveMove(move);
+  const kingSurvived=targetWasRoyal&&S.board.flat().some(piece=>piece?.id===target.id);
+  if(targetWasRoyal&&!kingSurvived&&S.mode==='battle'){
+    if(!S.kingProtection)S.kingProtection={w:false,b:false};
+    const protectedKing=!!S.kingProtection[targetColor]||protectedByEmpress;
+    if(!protectedKing){
+      S._directKingEnding=true;S.mode='finished';S.finish={outcome:targetColor===(S.playerColor||'w')?'loss':'win',reason:'킹이 직접 잡혔습니다.'};
+      S.selected=null;S.legal=[];S.pendingExtra=null;S.abilityMode=null;showFinal();
+    }
+  }
+  return result;
+};
+const riftRequestedCompleteTurn=completePlayerTurn;
+completePlayerTurn=function(...args){if(S._directKingEnding)return;return riftRequestedCompleteTurn(...args);};
+
+/* Trait art and action updates requested for this release. */
+const riftRequestedRenderBoardBeforeWings=renderBoard;
+renderBoard=function(...args){
+  const result=riftRequestedRenderBoardBeforeWings(...args);
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const piece=S.board?.[y]?.[x],cell=$('board')?.querySelector('[aria-label="'+coord(x,y)+'"]');if(!piece||!cell)continue;
+    if(piece.kind==='q'&&piece.ability==='goddess'&&piece.goddessAwake){
+      cell.querySelector('.hp')?.remove();let wings=cell.querySelector('.trait-goddess-wings');
+      if(!wings){wings=document.createElement('img');wings.className='trait-goddess-wings '+piece.color;wings.src='/pieces/angelwings.svg';wings.alt='';wings.setAttribute('aria-hidden','true');const glyph=cell.querySelector('.piece');if(glyph)cell.insertBefore(wings,glyph);else cell.append(wings);}
+    }else cell.querySelector('.trait-goddess-wings')?.remove();
+  }
+  return result;
+};
+const riftRequestedTraitArt=traitPieceArt;
+traitPieceArt=function(piece){if(piece?.kind==='q'&&piece.ability==='goddess')return '';return riftRequestedTraitArt(piece);};
+const riftRequestedBeginAbduct=beginAbility;
+beginAbility=function(){
+  if(S.mode!=='battle'||!S.selected||typeof S.selected!=='object')return riftRequestedBeginAbduct();
+  const piece=S.board?.[S.selected.y]?.[S.selected.x];
+  if(piece?.kind==='q'&&piece.ability==='abduct'){
+    S.abilityMode={type:'abductPick',queenId:piece.id};
+    S.legal=queenRaySquares(S.board,piece.x,piece.y,false).filter(square=>square.p&&square.p.color!==piece.color&&square.p.kind!=='decoy').map(square=>({tx:square.x,ty:square.y,ability:'abductPick'}));
+    S.statusText='퀸의 행마선에 있는 적 기물을 선택하세요.';render();return;
+  }
+  return riftRequestedBeginAbduct();
+};
+const riftRequestedAbductSquare=handleAbilitySquare;
+handleAbilitySquare=function(x,y){
+  const mode=S.abilityMode;
+  if(!mode||!['abductPick','abductPlace'].includes(mode.type))return riftRequestedAbductSquare(x,y);
+  if(mode.type==='abductPick'){
+    const target=S.board?.[y]?.[x],queen=S.board?.flat().find(piece=>piece?.id===mode.queenId);
+    if(!target||!queen||target.color===queen.color||target.kind==='decoy'||!S.legal.some(move=>move.tx===x&&move.ty===y))return;
+    S.abilityMode={type:'abductPlace',queenId:queen.id,targetId:target.id};
+    S.legal=queenSlideSquares(S.board,queen,target).map(square=>({tx:square.x,ty:square.y,slide:square.slide,ability:'abductPlace'}));
+    S.statusText='같은 선의 빈칸을 선택해 끌어오거나 밀어내세요.';render();return;
+  }
+  if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;
+  const target=S.board.flat().find(piece=>piece?.id===mode.targetId),queen=S.board.flat().find(piece=>piece?.id===mode.queenId);
+  if(!target||!queen)return;
+  if(!riftSanctuaryPathClear(S.board,target.color,{fx:target.x,fy:target.y,tx:x,ty:y})){riftPlayRejectedActionBeep();return;}
+  const next=cloneBoard(S.board);next[target.y][target.x]=null;next[y][x]=copyPiece(target);next[y][x].x=x;next[y][x].y=y;
+  if(inCheck(next,queen.color)||target.isRoyal&&inCheck(next,target.color)){toast('이동 후 킹이 공격받는 위치는 선택할 수 없습니다.');return;}
+  const from=coord(target.x,target.y),slide=S.legal.find(move=>move.tx===x&&move.ty===y)?.slide;
+  S.board[target.y][target.x]=null;S.board[y][x]=target;target.x=x;target.y=y;writeBack(S.board);
+  S.lastMove={fx:queen.x,fy:queen.y,tx:x,ty:y};S.halfmoveClock=0;
+  addLog('염동력자 '+from+'→'+coord(x,y)+' ('+(slide==='pull'?'당김':'밀기')+')',queen.color,'특수 능력',false,staticEval(S.board),0);
+  completePlayerTurn();
+};
+const riftRequestedRenderBeforeFusion=render;
+render=function(...args){
+  if(['sandbox','prep','battle'].includes(S.mode)&&S.gameMode!=='multi'){
+    for(const color of ['w','b']){
+      const boardPieces=S.board?.flat().filter(piece=>piece?.color===color&&piece.kind==='b'&&piece.ability==='fusion')||[];
+      for(let i=0;i+1<boardPieces.length;i+=2){
+        const survivor=boardPieces[i],consumed=boardPieces[i+1];survivor.fusionActive=true;S.board[consumed.y][consumed.x]=null;
+        const roster=color==='w'?S.white:S.black,owned=roster?.find(piece=>piece.id===consumed.id);
+        if(owned){owned.alive=false;owned.inField=false;owned.hp=0;roster.splice(roster.indexOf(owned),1);}
+        const survivorOwned=roster?.find(piece=>piece.id===survivor.id);if(survivorOwned)survivorOwned.fusionActive=true;
+      }
+    }
+  }
+  return riftRequestedRenderBeforeFusion(...args);
+};
+
+/* Trait glossary wording for the newly clarified mechanics. */
+for(const[kind,updates]of Object.entries({
+  r:{cannon:'같은 행·열에서 포가 아닌 기물 하나를 반드시 넘어야 합니다. 넘은 뒤에는 다음 기물 전까지 여러 칸 이동하거나 적을 잡을 수 있습니다. 넘을 기물이 없거나 다른 포를 넘으려 하면 움직일 수 없습니다.',paladin:'성역에 있는 적 기물은 나이트를 제외하면 들어오거나 통과할 수 없습니다. 성역 안에 갇힌 기물은 빠져나올 수 있으며, 성기사 룩은 대각선 공격으로만 잡을 수 있습니다.'},
+  q:{abduct:'퀸 행마선의 적 기물을 같은 선의 빈칸으로 끌어오거나 밀어냅니다. 퀸은 움직이지 않습니다.',goddess:'처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 생존하면 목숨이 2,000개가 되고, 잡히지 않으며 목숨 표시는 숨겨집니다.'},
+  b:{fusion:'같은 편의 퓨전 비숍 둘이 필드에 올라오면 하나는 사라지고, 남은 비숍은 비숍의 대각선 이동과 킹의 한 칸 이동을 모두 사용합니다.'}
+}))for(const option of ABILITY_OPTIONS[kind]||[])if(updates[option[0]])option[2]=updates[option[0]];
+const riftRequestedFinalRoomMessage=handleRoomMessage;
+handleRoomMessage=function(message){
+  const result=riftRequestedFinalRoomMessage(message);
+  if(message?.type==='start'){
+    S.kingProtection={w:!!message.armies?.w?.democracyActive||!!message.armies?.w?.empressActive,b:!!message.armies?.b?.democracyActive||!!message.armies?.b?.empressActive};
+  }
+  if((message?.type==='move'||message?.type==='ability')&&message.nextSide&&S.mode==='roomBattle')S.side=message.nextSide;
+  return result;
+};
