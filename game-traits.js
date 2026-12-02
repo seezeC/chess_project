@@ -551,10 +551,10 @@ renderBoard=function(...args){
     glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace'||piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-revolution-red',piece.kind==='p'&&piece.ability==='revolution');
     const artEntry=TRAIT_PIECE_IMAGE_FILES[piece.kind]?.[piece.ability];glyph.classList.toggle('trait-art-color-shared',!!artEntry?.startsWith('@'));
-    const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
+    let img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const traitImage=traitPieceImageUrl(piece);
-    if(traitImage&&img){if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
-    else glyph.classList.remove('trait-art-replaced');
+    if(traitImage){if(!img){img=document.createElement('img');glyph.appendChild(img);}if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
+    else{img?.remove();glyph.classList.remove('trait-art-replaced');}
     if(img&&piece.kind==='n'&&piece.ability==='ring')img.alt=`${piece.color==='w'?'백':'흑'} 기둥`;
     if(img&&piece.kind==='r'&&piece.ability==='mace')img.alt=`${piece.color==='w'?'백':'흑'} 철퇴`;
     const art=traitImage?null:traitPieceArt(piece);if(art)glyph.insertAdjacentHTML('beforeend',art);
