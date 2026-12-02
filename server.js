@@ -183,7 +183,7 @@ function pseudoMoves(state, color) {
     if (target?.kind === 'q' && target.ability === 'goddess' && target.goddessAwake) return;
     if (target?.ability === 'assassin' && !piece.isRoyal) return;
     if (piece.ability === 'assassin' && target) return;
-    if (piece.kind === 'r' && piece.ability === 'fortify' && target && (fx === 0 || fx === 7) && (fy === 0 || fy === 7)) extra = { ...extra, fortify: true };
+    if (piece.kind === 'r' && piece.ability === 'fortify' && target && ((fy === 0 || fy === 7) && tx === fx || (fx === 0 || fx === 7) && ty === fy)) extra = { ...extra, fortify: true };
     moves.push({ fx, fy, tx, ty, ...extra });
   };
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
@@ -227,6 +227,22 @@ function pseudoMoves(state, color) {
       continue;
     }
     if (piece.kind === 'b' || piece.kind === 'r' || piece.kind === 'q') {
+      if(piece.kind==='b'&&piece.ability==='billiard'){
+        const emitted=new Set();
+        for(const [startDx,startDy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){
+          let cx=x,cy=y,dx=startDx,dy=startDy;const seenStates=new Set();
+          while(true){
+            const state=`${cx},${cy},${dx},${dy}`;if(seenStates.has(state))break;seenStates.add(state);
+            const tx=cx+dx,ty=cy+dy;
+            if(!inside(tx,ty)){if(!inside(tx,cy))dx=-dx;if(!inside(cx,ty))dy=-dy;continue;}
+            const target=board[ty][tx],key=`${tx},${ty}`;
+            if(target){if(target.color!==color&&!emitted.has(key)){add(piece,x,y,tx,ty);emitted.add(key);}break;}
+            if(!emitted.has(key)){add(piece,x,y,tx,ty);emitted.add(key);}
+            cx=tx;cy=ty;
+          }
+        }
+        continue;
+      }
       const rookDirs=[[1,0],[-1,0],[0,1],[0,-1]],bishopDirs=[[1,1],[1,-1],[-1,1],[-1,-1]],allDirs=rookDirs.concat(bishopDirs);
       const dirs = piece.kind === 'r' ? rookDirs : piece.kind === 'b' ? piece.ability==='fusion'&&piece.fusionActive ? allDirs : piece.ability==='windmill'&&(piece.windmillStep||0)%2===1 ? rookDirs : bishopDirs : allDirs;
       const rangeLimit=piece.kind==='r'&&piece.ability==='mace'?3:piece.kind==='q'&&piece.ability==='idol'?2:piece.kind==='q'&&piece.ability==='goddess'?3:7;
@@ -246,14 +262,6 @@ function pseudoMoves(state, color) {
           if (!target) { if (screen) add(piece, x, y, tx, ty, { cannon: true }); continue; }
           if (!screen) { screen = true;continue; }
           if (target.color !== color && !target.isRoyal) add(piece, x, y, tx, ty, { cannon: true });
-          break;
-        }
-      }
-      if (piece.kind === 'r' && piece.ability === 'fortify' && (x === 0 || x === 7) && (y === 0 || y === 7)) {
-        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) for (let distance=1;distance<8;distance++) {
-          const tx=x+dx*distance,ty=y+dy*distance;if(!inside(tx,ty))break;
-          const target=board[ty][tx];if(!target)continue;
-          if(target.color!==color&&!target.isRoyal)add(piece,x,y,tx,ty,{fortify:true});
           break;
         }
       }
@@ -490,7 +498,7 @@ function validateRoomPrep(raw, room, side) {
   const revolutionJustActivated=revolutionActive&&!priorRevolution;
   const spawned3=raw.units.filter(unit=>unit?.revolutionSpawned===true&&unit.kind==='p'&&unit.star===3);
   const spawned2=raw.units.filter(unit=>unit?.revolutionSpawned===true&&unit.kind==='p'&&unit.star===2);
-  if(revolutionJustActivated&&(spawned3.length>7||spawned2.length>3))return null;
+  if(revolutionJustActivated&&(spawned3.length!==15||spawned2.length!==0||raw.units.some(unit=>unit?.kind!=='k'&&!(unit?.revolutionSpawned===true&&unit?.kind==='p'&&unit?.star===3))))return null;
   const maxCost = ROOM_FIELD_CAP_BY_LEVEL[raw.level];
   const previousFusionIds=new Set(previousPieces.filter(piece=>piece.kind==='b'&&piece.ability==='fusion'&&piece.fusionActive).map(piece=>piece.id));
   let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), pawnFiles = new Set(), units = [];
@@ -667,14 +675,13 @@ function handleMove(peer, room, rawMove) {
   const empressCaptured=[...empressIdsBefore].some(id=>!game.board.flat().some(piece=>piece?.id===id));
   let extraIds=wasExtra&&pendingExtra?.extraIds?.length?pendingExtra.extraIds.filter(id=>id!==moverId):[];
   if (!wasExtra && movedPiece) {
-    const billiard = movingPiece.kind === 'b' && movingPiece.ability === 'billiard' && (tx === 0 || tx === 7 || ty === 0 || ty === 7);
     const backstep = movingPiece.kind === 'n' && movingPiece.ability === 'backstep' && actualCapture && (peer.side === 'w' ? ty < fy : ty > fy);
     const madKnight = movingPiece.kind==='n'&&movingPiece.ability==='mad-knight'&&movingPiece.madKnightActive&&actualCapture;
     const ring = ringBonusActive(movedPiece,game.board);
     if(movedPiece.kind==='q'&&movedPiece.ability==='idol'){
       extraIds=game.board.flat().filter(piece=>piece?.color===peer.side&&piece.id!==movedPiece.id&&Math.max(Math.abs(piece.x-movedPiece.x),Math.abs(piece.y-movedPiece.y))===1).filter(piece=>legalMoves({...game,side:peer.side},peer.side).some(next=>game.board[next.fy][next.fx]?.id===piece.id)).map(piece=>piece.id);
     }
-    if (billiard || backstep || madKnight || ring) extra = legalMoves({ ...game, side: peer.side }, peer.side).some(next => game.board[next.fy][next.fx]?.id === moverId);
+    if (backstep || madKnight || ring) extra = legalMoves({ ...game, side: peer.side }, peer.side).some(next => game.board[next.fy][next.fx]?.id === moverId);
   }
   extra=extraIds.length>0||extra;
   game.pendingExtra = extra ? { side: peer.side, pieceId: extraIds[0]||moverId, ...(extraIds.length?{extraIds}: {}) } : null;
@@ -747,8 +754,8 @@ function handleRoomAbility(peer, room, message) {
     board[toY][toX] = target;target.x = toX;target.y = toY;target.hasMoved = true;
   } else if (action === 'sniper') {
     if(unit.kind!=='b'||unit.ability!=='sniper'||unit.sniperUsedRound===room.round||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'저격수 능력을 사용할 수 없습니다.');
-    const target=board[targetY][targetX];if(!target||target.color===peer.side||target.kind==='k'||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return sendError(peer,'저격할 수 없는 기물입니다.');
-    unit.sniperUsedRound=room.round;if((target.hp||1)>1)target.hp--;else board[targetY][targetX]=null;
+    const target=board[targetY][targetX];if(!target||target.color===peer.side||target.kind==='k')return sendError(peer,'킹을 제외한 적 기물을 선택해 주세요.');
+    unit.sniperUsedRound=room.round;board[targetY][targetX]=null;
   } else if (action === 'wizard') {
     if(unit.kind!=='b'||unit.ability!=='wizard'||![targetX,targetY,toX,toY].every(Number.isInteger)||![targetX,targetY,toX,toY].every(value=>value>=0&&value<8))return sendError(peer,'마법사 능력 요청이 올바르지 않습니다.');
     const target=board[targetY][targetX];if(!target||target.kind==='decoy'||!bishopRayClear(board,x,y,targetX,targetY))return sendError(peer,'비숍 대각선 시야에 있는 기물을 선택해 주세요.');
@@ -947,3 +954,4 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 server.listen(PORT, '0.0.0.0', () => console.log(`Chess room server listening on port ${PORT}`));
+
