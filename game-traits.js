@@ -479,7 +479,7 @@ const TRAIT_PIECE_IMAGE_FILES={
   q:{assassin:'jester.svg',abduct:'wizard.svg',horse:'amazon.svg',idol:'@q_idol.webp',empress:'@q_empress.svg'},
   k:{zombie:'@k_zombie.webp',schrodinger:'@k_schrodinger.webp',growth:'@k_growth.webp',general:'@k_general.webp',democracy:'@k_democracy.svg'}
 };
-const TRAIT_SMALL_ART=new Set(['claw','vanguard','little-bishop','bulldozer','charge','unicorn','assassin-knight','mount','wizard','fortify','paladin','gate','magnet','assassin','abduct','empress','schrodinger','growth','democracy']);
+const TRAIT_SMALL_ART=new Set(['claw','vanguard','little-bishop','bulldozer','charge','unicorn','assassin-knight','mount','wizard','fortify','mace','paladin','gate','magnet','assassin','abduct','empress','schrodinger','growth','democracy']);
 function traitPieceImageUrl(piece){
   const entry=TRAIT_PIECE_IMAGE_FILES[piece?.kind]?.[piece?.ability];
   if(!entry)return null;
@@ -495,7 +495,7 @@ function traitPieceArt(piece){
     'little-bishop':`<path ${common} fill="${red}" d="M25 48Q39 43 37 31Q34 20 29 15Q43 22 52 4Q58 19 73 13Q66 23 65 32Q64 43 77 48Q53 44 25 48Z"/><path ${common} fill="${paper}" d="M19 49Q49 42 81 49Q75 58 50 55Q27 57 19 49Z"/><path d="M36 38Q48 42 61 37" fill="none" stroke="${ink}" stroke-width="2.5"/>`,
     bulldozer:`<g ${common} fill="${paper}"><path d="M13 67h54l15 12-9 9H20Z"/><path fill="${red}" d="M22 51h35l10 16H19Z"/><path d="M25 47h30V31H25Z"/><path d="m66 65 20 10-9 10H67Z"/><circle cx="31" cy="84" r="5"/><circle cx="61" cy="84" r="5"/></g>`,
     revolution:`<path ${common} stroke-width="4" d="M28 84 31 9"/><path ${common} fill="${red}" d="m33 12 40 7-20 17-19-4Z"/><path d="m52 17 3.2 6.1 6.8 1-4.9 4.8 1.2 6.8-6.3-3.2-6.1 3.2 1.1-6.8-5-4.8 6.9-1Z" fill="${paper}" stroke="${paper}" stroke-width="1.4" stroke-linejoin="round"/>`,
-    billiard:`<circle cx="50" cy="50" r="39" fill="${ink}" stroke="${paper}" stroke-width="3"/><circle cx="50" cy="50" r="15" fill="${paper}"/><text x="50" y="57" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="${ink}">8</text>`,
+    billiard:`<circle cx="50" cy="50" r="39" fill="${paper}" stroke="${ink}" stroke-width="3"/><circle cx="50" cy="50" r="15" fill="${ink}"/><text x="50" y="57" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="${paper}">8</text>`,
     windmill:`<g ${common} fill="${paper}" data-blades="plus"><path d="M44 7h12v31H44zM44 62h12v31H44zM7 44h31v12H7zM62 44h31v12H62z"/><circle cx="50" cy="50" r="9" fill="${red}"/></g>`,
     sniper:`<g ${common} fill="${ink}"><path d="m13 73 10-11 39-37 8 8-37 39-13 10Z"/><path d="m59 27 17-18 8 8-18 17M22 63l-12-5-5 9 17 9M42 47l11 10-8 10-11-10"/><path d="m68 25 10-10" stroke="${paper}" stroke-width="2"/></g>`,
     wizard:`<path ${common} fill="${ink}" d="M27 42Q38 39 43 27L34 10Q48 20 53 3Q57 21 75 12L64 30Q66 40 77 43Q51 39 27 42Z"/><path ${common} fill="${red}" d="M20 46Q50 39 80 46Q76 54 51 52Q29 54 20 46Z"/><path d="M38 34Q49 38 61 33" fill="none" stroke="${paper}" stroke-width="2.5"/>`,
@@ -902,10 +902,4 @@ document.addEventListener('click',event=>{
 
 riftSyncVolumeControl();
 
-const traitSandboxMoveBeforeMagnetTurn=clickSquare;
-clickSquare=function(x,y){
-  const sandboxMove=S.mode==='sandbox'&&S.traitSandboxPlaying&&S.selected&&S.legal.some(move=>move.tx===x&&move.ty===y),side=S.side;
-  const result=traitSandboxMoveBeforeMagnetTurn(x,y);
-  if(sandboxMove&&S.side!==side){riftEndTurn(S.board,side);writeBack(S.board);render();}
-  return result;
-};
+
