@@ -425,7 +425,6 @@ playHiddenBotPrepMoves = function () {
 
 function riftRoomExtraType(piece, move, captured) {
   if (!piece || !move) return null;
-  if (piece.kind === 'b' && piece.ability === 'billiard' && (move.tx === 0 || move.tx === 7 || move.ty === 0 || move.ty === 7)) return 'billiard';
   if (piece.kind === 'n' && piece.ability === 'backstep' && captured && (piece.color === 'w' ? move.ty < move.fy : move.ty > move.fy)) return 'backstep';
   return null;
 }
@@ -453,10 +452,10 @@ applyRoomMove = function (move, side, send) {
   finally { S.riftSuppressRoomEnd = false; }
   if (willExtra && S.mode === 'roomBattle') {
     const moved = S.board.flat().find(candidate => candidate?.id===pieceBefore?.id);
-    const type = predicted || 'billiard';
+    const type = predicted || 'trait';
     S.side=side;S.pendingExtra={id:pieceBefore.id,type};S.selected=moved?{x:moved.x,y:moved.y}:null;
     S.legal=moved?legalMoves(S.board,side,moved.id):[];S.stageMoves=beforeStage;
-    S.statusText=type==='backstep'?'후방 포획 · 같은 나이트로 한 번 더 움직이세요.':'가장자리 도착 · 같은 비숍으로 한 번 더 움직이세요.';
+    S.statusText=type==='backstep'?'후방 포획 · 같은 나이트로 한 번 더 움직이세요.':'특성 발동 · 같은 기물로 한 번 더 움직이세요.';
     S.clockActiveSide=side;S.clockTurnStartedAt=Date.now();
   } else {
     S.pendingExtra=null;
@@ -1256,3 +1255,4 @@ render=function(...args){
 };
 freshOffers();
 render();
+
