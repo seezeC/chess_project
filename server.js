@@ -740,7 +740,7 @@ function handleRoomAbility(peer, room, message) {
     decoyId = `decoy_${crypto.randomBytes(6).toString('hex')}`;
     board[targetY][targetX] = { id: decoyId, color: peer.side, kind: 'decoy', star: 1, hp: 1, maxHp: 1, isRoyal: false, hasMoved: true, ability: null };
   } else if (action === 'abduct') {
-    if (unit.kind !== 'q' || unit.ability !== 'abduct' || ![targetX, targetY, toX, toY].every(Number.isInteger) || ![targetX, targetY, toX, toY].every(value => value >= 0 && value < 8)) return sendError(peer, '퀸 납치 능력 요청이 올바르지 않습니다.');
+    if (unit.kind !== 'q' || unit.ability !== 'abduct' || ![targetX, targetY, toX, toY].every(Number.isInteger) || ![targetX, targetY, toX, toY].every(value => value >= 0 && value < 8)) return sendError(peer, '염동력자 능력 요청이 올바르지 않습니다.');
     const target = board[targetY][targetX];
     if (!target || target.kind === 'k' || target.kind === 'decoy' || !queenRayClear(board, x, y, targetX, targetY)) return sendError(peer, '퀸의 사정거리에서 옮길 기물을 선택해 주세요.');
     board[targetY][targetX] = null;
@@ -757,7 +757,7 @@ function handleRoomAbility(peer, room, message) {
     if(board[toY][toX]||!bishopRayClear(board,x,y,toX,toY))return sendError(peer,'비숍 대각선 안 빈칸으로 이동해야 합니다.');
     board[toY][toX]=target;target.x=toX;target.y=toY;target.hasMoved=true;
   } else if (action === 'mount') {
-    if(unit.kind!=='n'||unit.ability!=='mount'||unit.rider||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'업기 능력을 사용할 수 없습니다.');
+    if(unit.kind!=='n'||unit.ability!=='mount'||unit.rider||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'지게꾼 능력을 사용할 수 없습니다.');
     const rider=board[targetY][targetX];if(!rider||rider.color!==peer.side||rider.isRoyal||rider.rider||(targetX===x&&targetY===y))return sendError(peer,'킹을 제외한 아군 기물을 태울 수 있습니다.');
     board[targetY][targetX]=null;unit.rider={...rider,x,y,hasMoved:true};unit.hasMoved=true;
   } else return sendError(peer, '지원하지 않는 특수 능력입니다.');

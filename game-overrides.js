@@ -546,7 +546,7 @@ function riftApplyRoomAbility(message) {
     board[targetY][targetX]=null;piece.x=toX;piece.y=toY;piece.hasMoved=true;board[toY][toX]=piece;writeBack(board);
   }
   board.ep=null;S.halfmoveClock=0;S.lastMove={fx:x,fy:y,tx:action==='abduct'?toX:targetX,ty:action==='abduct'?toY:targetY};
-  S.log.push({round:S.round,turn:S.stageMoves+1,move:action==='summon'?`♔ 분신 소환 ${coord(targetX,targetY)}`:`♛ 납치 ${coord(targetX,targetY)}→${coord(toX,toY)}`,color:side,quality:'특수 능력',bad:false,score:staticEval(board),regret:0});
+  S.log.push({round:S.round,turn:S.stageMoves+1,move:action==='summon'?`♔ 분신 소환 ${coord(targetX,targetY)}`:`♛ 염동력자 ${coord(targetX,targetY)}→${coord(toX,toY)}`,color:side,quality:'특수 능력',bad:false,score:staticEval(board),regret:0});
   S.stageMoves += side==='b'?1:0;S.side=side==='w'?'b':'w';S.pendingExtra=null;S.abilityMode=null;S.selected=null;S.legal=[];
   if (message.clocks) resetRoundClocks(message.clocks);
   recordPosition();S.statusText=side===S.playerColor?'특수 능력을 사용했습니다.':'상대가 특수 능력을 사용했습니다.';render();
@@ -563,7 +563,7 @@ renderAbilityAction = function () {
   if (S.gameMode!=='multi'||S.mode!=='roomBattle'||S.side!==S.playerColor||!S.selected||typeof S.selected!=='object') return riftRenderAbilityBeforeRoomAbility();
   const piece=S.board?.[S.selected.y]?.[S.selected.x],button=$('abilityActionBtn');
   if (!piece||!((piece.kind==='k'&&piece.ability==='schrodinger')||(piece.kind==='q'&&piece.ability==='abduct'))) { button.style.display='none';return; }
-  button.style.display='inline-block';button.textContent=S.abilityMode?'능력 취소':piece.kind==='k'?'분신 소환':'납치 능력';button.onclick=S.abilityMode?cancelAbility:beginAbility;
+  button.style.display='inline-block';button.textContent=S.abilityMode?'능력 취소':piece.kind==='k'?'분신 소환':'염동력자 능력';button.onclick=S.abilityMode?cancelAbility:beginAbility;
 };
 
 const riftBeginAbilityBeforeRoomAbility = beginAbility;
@@ -600,7 +600,7 @@ function riftHandleRoomAbilitySquare(x,y) {
   }
   if(mode?.type==='roomAbductPlace'){
     if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;const queen=S.board.flat().find(piece=>piece?.id===mode.queenId);if(!queen)return;
-    roomSend({type:'ability',action:'abduct',x:queen.x,y:queen.y,targetX:mode.targetX,targetY:mode.targetY,toX:x,toY:y});S.abilityMode=null;S.legal=[];S.selected=null;S.statusText='납치 이동을 확인하고 있습니다.';render();
+    roomSend({type:'ability',action:'abduct',x:queen.x,y:queen.y,targetX:mode.targetX,targetY:mode.targetY,toX:x,toY:y});S.abilityMode=null;S.legal=[];S.selected=null;S.statusText='염동력자 이동을 확인하고 있습니다.';render();
   }
 }
 

@@ -13,7 +13,7 @@ for (const [id, name, description] of [
 ]) ABILITY_OPTIONS.b.push([id, name, description]);
 for (const [id, name, description] of [
   ['assassin-knight','암살자','기물을 잡으면 원래 위치로 돌아옵니다.'],
-  ['mount','업기','아군 기물을 나이트에 태워 함께 움직일 수 있습니다. 탑승 기물은 나이트가 잡히지 않는 한 공격받지 않습니다.'],
+  ['mount','지게꾼','아군 기물을 나이트에 태워 함께 움직일 수 있습니다. 탑승 기물은 나이트가 잡히지 않는 한 공격받지 않습니다.'],
   ['mad-knight','광마','누적 3회 포획 뒤 활성화됩니다. 활성화 후 포획하면 한 번 더 움직입니다.'],
   ['ring','링','링 나이트 두 개가 만드는 정사각형 안의 아군(나이트 제외)은 한 번 더 움직입니다.'],
 ]) ABILITY_OPTIONS.n.push([id, name, description]);
@@ -30,7 +30,7 @@ for (const [id, name, description] of [
   ['goddess','여신','처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.'],
 ]) ABILITY_OPTIONS.q.push([id, name, description]);
 for (const [id, name, description] of [
-  ['growth','성장','처음에는 움직이지 못합니다. 2성 이상 아군 기물을 끌어다 먹이면 그 기물의 행마법을 얻습니다.'],
+  ['growth','폭식 슬라임','처음에는 움직이지 못합니다. 2성 이상 아군 기물을 끌어다 먹이면 그 기물의 행마법을 얻습니다.'],
   ['general','장군','킹사이드 캐슬링만 할 수 있습니다. 경로가 비고 체크 중이 아니면 킹과 아군 기물의 위치를 바꿔 캐슬링합니다.'],
   ['democracy','민주주의','이 킹이 체크메이트되어도 게임은 끝나지 않습니다. 해당 진영의 기물이 전부 잡혀야 패배합니다.'],
   ['true-king','진정한 왕','처음에는 움직이지 못합니다. 체스판에서 자기 차례 15번을 생존하면 즉시 승리합니다.'],
@@ -477,6 +477,7 @@ const TRAIT_PIECE_IMAGE_FILES={
   q:{assassin:'jester.svg',abduct:'wizard.svg',horse:'amazon.svg',idol:'@q_idol.webp',empress:'@q_empress.svg'},
   k:{zombie:'@k_zombie.webp',schrodinger:'@k_schrodinger.webp',growth:'@k_growth.webp',general:'@k_general.webp',democracy:'@k_democracy.svg'}
 };
+const TRAIT_SMALL_ART=new Set(['claw','vanguard','little-bishop','bulldozer','charge','unicorn','assassin-knight','mount','wizard','fortify','paladin','gate','magnet','assassin','abduct','empress','schrodinger','growth','democracy']);
 function traitPieceImageUrl(piece){
   const entry=TRAIT_PIECE_IMAGE_FILES[piece?.kind]?.[piece?.ability];
   if(!entry)return null;
@@ -520,15 +521,16 @@ function traitPieceArt(piece){
     'true-king':`<g ${common} fill="${paper}"><path d="M35 31 28 8l15 13 7-17 7 17L72 8l-7 23q-15 9-30 0Z"/><path d="M26 78h48v10H26Z"/><path d="M36 39h28v32H36Z"/></g>`
   };
   if(ability==='true-king'||ability==='stealth'||ability==='goddess'&&!piece.goddessAwake)return '';
-  let detail=art[ability];
+  let detail=art[ability],windmillPlus=false;
   if(ability==='windmill'){
     const diagonal=(piece.windmillStep||0)===0||piece.windmillLastAxis==='diagonal';
+    windmillPlus=!diagonal;
     detail=`<g ${common} fill="${paper}">${diagonal?'<path d="m24 19 8-8 49 49-8 8zM68 11l8 8-49 49-8-8z"/>':'<path d="M43 7h14v86H43zM7 43h86v14H7z"/>'}<circle cx="50" cy="50" r="9" fill="${red}"/></g>`;
   }
   if(ability==='goddess'&&piece.goddessAwake)detail=art.goddess;
   if(ability==='ring')return `<svg class="trait-piece-art trait-piece-art-pillar" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
   if(!detail)return '';
-  return `<svg class="trait-piece-art" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
+  return `<svg class="trait-piece-art${windmillPlus?' trait-piece-art-windmill-plus':''}" viewBox="0 0 100 100" aria-hidden="true">${detail}</svg>`;
 }
 const traitRenderBoardBeforeArtwork=renderBoard;
 renderBoard=function(...args){
@@ -538,6 +540,8 @@ renderBoard=function(...args){
     if(!piece||!glyph)continue;
     glyph.querySelector('.trait-piece-art')?.remove();
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
+    glyph.classList.toggle('trait-art-small',TRAIT_SMALL_ART.has(piece.ability));
+    glyph.classList.toggle('trait-art-revolution',piece.kind==='p'&&piece.ability==='revolution');
     glyph.classList.toggle('trait-backstep-piece',piece.kind==='n'&&piece.ability==='backstep');
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
     glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace'||piece.kind==='n'&&piece.ability==='ring');
