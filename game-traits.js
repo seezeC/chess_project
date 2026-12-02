@@ -7,7 +7,7 @@ for (const [id, name, description] of [
 ]) ABILITY_OPTIONS.p.push([id, name, description]);
 for (const [id, name, description] of [
   ['windmill','풍차','비숍과 룩의 행마법을 한 번씩 번갈아 사용합니다.'],
-  ['sniper','저격수','라운드마다 한 번 턴을 사용해 킹 이외의 적 기물 하나를 원거리 공격합니다.'],
+  ['sniper','저격수','라운드마다 한 번, 체스판의 킹을 제외한 적 기물 하나를 목숨 수와 관계없이 제거합니다.'],
   ['wizard','마법사','비숍의 시야에 있는 기물을 골라 비숍의 시야 내 빈칸으로 보냅니다. 비숍은 움직이지 않고 턴을 넘깁니다.'],
   ['fusion','퓨전','퓨전 비숍 두 개가 필드에 있으면 하나가 사라지고, 생존한 비숍은 룩과 비숍 행마를 모두 얻습니다.'],
 ]) ABILITY_OPTIONS.b.push([id, name, description]);
@@ -55,6 +55,34 @@ pseudo = function(board, x, y) {
       if (inside(tx, ty) && (!target || (target.color !== color && !target.isRoyal))) moves.push({fx:x,fy:y,tx,ty,littleBishop:true});
     }
     return moves;
+  }
+  if (piece.kind === 'b' && piece.ability === 'billiard') {
+    const reflected = [], emitted = new Set();
+    for (const [startDx,startDy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+      let cx=x,cy=y,dx=startDx,dy=startDy;
+      const seenStates=new Set();
+      while (true) {
+        const state=`${cx},${cy},${dx},${dy}`;
+        if(seenStates.has(state))break;
+        seenStates.add(state);
+        const nx=cx+dx,ny=cy+dy;
+        if(!inside(nx,ny)){
+          if(!inside(nx,cy))dx=-dx;
+          if(!inside(cx,ny))dy=-dy;
+          continue;
+        }
+        const target=board[ny][nx];
+        if(target){
+          if(target.color!==color&&!target.isRoyal&&target.ability!=='assassin'){
+            const key=`${nx},${ny}`;if(!emitted.has(key)){reflected.push({fx:x,fy:y,tx:nx,ty:ny});emitted.add(key);}
+          }
+          break;
+        }
+        const key=`${nx},${ny}`;if(!emitted.has(key)){reflected.push({fx:x,fy:y,tx:nx,ty:ny});emitted.add(key);}
+        cx=nx;cy=ny;
+      }
+    }
+    return reflected;
   }
   let moves = traitPseudoBefore(board, x, y);
   if (piece.kind === 'b' && (piece.ability === 'windmill' || piece.ability === 'fusion'&&piece.fusionActive)) {
@@ -157,10 +185,9 @@ function traitRingContains(piece,board) {
 }
 function traitRoomExtra(mover,board,captured,realCapture,from,to) {
   if(!mover)return false;
-  const oldExtra=(mover.kind==='b'&&mover.ability==='billiard'&&atEdge(to.x,to.y))||
-    (mover.kind==='n'&&mover.ability==='backstep'&&realCapture&&(mover.color==='w'?to.y<from.y:to.y>from.y));
+  const oldExtra=mover.kind==='n'&&mover.ability==='backstep'&&realCapture&&(mover.color==='w'?to.y<from.y:to.y>from.y);
   const moved=board.flat().find(item=>item?.id===mover.id);
-  return !!oldExtra||!!(moved&&moved.kind==='n'&&moved.ability==='mad-knight'&&moved.madKnightActive&&realCapture)||traitRingContains(moved,board);
+  return !!oldExtra||!!(moved&&moved.kind==='n'&&moved.ability==='mad-knight'&&(moved.captureCount||0)>=3&&realCapture)||traitRingContains(moved,board);
 }
 
 const traitApplyLiveBefore = applyLiveMove;
@@ -211,15 +238,13 @@ function traitTryRevolution(color='w') {
   const revolutionary=field.find(piece=>piece.kind==='p'&&piece.ability==='revolution');
   if(!revolutionary||field.filter(piece=>piece.kind==='p'&&piece.star===2).length<7)return false;
   let proceeds=0;
-  for(const piece of [...roster])if(piece.alive&&!['p','k'].includes(piece.kind)){
-    if(S.mode!=='sandbox')proceeds+=saleValue(piece);roster.splice(roster.indexOf(piece),1);
+  for(const piece of [...roster])if(piece.kind!=='k'){
+    if(piece.alive&&S.mode!=='sandbox')proceeds+=saleValue(piece);piece.alive=false;piece.inField=false;roster.splice(roster.indexOf(piece),1);
     if(S.board)for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(S.board[y][x]?.id===piece.id)S.board[y][x]=null;
   }
   S.gold+=proceeds;
-  for(const piece of roster.filter(piece=>piece.kind==='p'))if(piece.alive){piece.inField=false;piece.home={x:0,y:color==='w'?1:6};}
   if(S.mode!=='sandbox'){
-    for(const piece of [...roster])if(!piece.alive||!['p','k'].includes(piece.kind))roster.splice(roster.indexOf(piece),1);
-    S.pendingAbilityUnits=S.pendingAbilityUnits.filter(id=>S.white.some(piece=>piece.id===id));
+    S.pendingAbilityUnits=S.pendingAbilityUnits.filter(id=>roster.some(piece=>piece.id===id));
   }
   for(let i=0;i<15;i++){const piece=unit(`rev3_${color}_${S.round}_${i}_${Math.random().toString(36).slice(2,6)}`,color,'p',i%8,color==='w'?1:6,{star:3,hp:2,maxHp:2,inField:false,ability:null,revolutionSpawned:true});roster.push(piece);if(S.mode!=='sandbox')S.pendingAbilityUnits.push(piece.id);}
   S.revolutionActive=true;S.revolutionColor=color;S.board=S.mode==='sandbox'?traitSandboxBoardFromRosters():makeBoard();S.selected=null;S.statusText='혁명 발동 · 폰만 필드에 배치할 수 있습니다.';render();return true;
@@ -275,7 +300,7 @@ function traitStartAbility(piece) {
   if(piece.ability==='sniper'){
     if(piece.sniperUsedRound===S.round){toast('저격수는 라운드마다 한 번 사용할 수 있습니다.');return true;}
     S.abilityMode={type:'traitSniper',pieceId:piece.id};
-    S.legal=S.board.flatMap((row,y)=>row.map((target,x)=>target&&target.color!==piece.color&&target.kind!=='k'&&!(target.kind==='r'&&target.ability==='paladin')&&!(target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)?{tx:x,ty:y}:null).filter(Boolean));
+    S.legal=S.board.flatMap((row,y)=>row.map((target,x)=>target&&target.color!==piece.color&&target.kind!=='k'?{tx:x,ty:y}:null).filter(Boolean));
     S.statusText='킹을 제외한 적 기물을 선택해 저격하세요.';render();return true;
   }
   if(piece.ability==='wizard'){
@@ -304,11 +329,11 @@ function traitFinishAbilityTurn(message,color) {
 }
 function traitApplyLocalAction(action,source,target,place) {
   if(action==='sniper'){
-    const next=cloneBoard(S.board),shooter=next[source.y][source.x],victim=next[target.y][target.x];shooter.sniperUsedRound=S.round;
-    if(victim?.kind==='r'&&victim.ability==='paladin'||victim?.kind==='q'&&victim.ability==='goddess'&&victim.goddessAwake){riftPlayRejectedActionBeep();return;}
-    if(victim.hp>1)victim.hp--;else next[target.y][target.x]=null;
-    if(victim.kind==='q'&&victim.ability==='empress'&&!next.flat().some(piece=>piece?.id===victim.id))S._riftEmpressWinner=source.color;
+    const next=cloneBoard(S.board),shooter=next[source.y][source.x],victim=next[target.y][target.x];
+    if(!shooter||shooter.kind!=='b'||shooter.ability!=='sniper'||source.sniperUsedRound===S.round||!victim||victim.color===source.color||victim.kind==='k'){riftPlayRejectedActionBeep();return;}
+    shooter.sniperUsedRound=S.round;next[target.y][target.x]=null;
     if(inCheck(next,source.color)){riftPlayRejectedActionBeep();return;}
+    if(victim.kind==='q'&&victim.ability==='empress')S._riftEmpressWinner=source.color;
     S.board=next;
     writeBack(S.board);S.log.push({round:S.round,turn:S.stageMoves+1,move:`저격 ${coord(target.x,target.y)}`,color:source.color,quality:'특수 능력',bad:false,score:staticEval(S.board),regret:0});
     traitFinishAbilityTurn('저격을 사용했습니다.',source.color);return;
@@ -323,7 +348,7 @@ function traitHandleAbilitySquare(x,y) {
   const mode=S.abilityMode;
   if(mode?.type==='traitSniper'){
     const source=S.board.flat().find(piece=>piece?.id===mode.pieceId),target=S.board[y]?.[x];
-    if(!source||!target||target.color===source.color||target.kind==='k'||!S.legal.some(move=>move.tx===x&&move.ty===y))return;
+    if(!source||source.ability!=='sniper'||source.sniperUsedRound===S.round||!target||target.color===source.color||target.kind==='k'||!S.legal.some(move=>move.tx===x&&move.ty===y))return;
     if(S.gameMode==='multi'&&S.mode==='roomBattle'){roomSend({type:'ability',action:'sniper',x:source.x,y:source.y,targetX:x,targetY:y});S.abilityMode=null;S.legal=[];render();return;}
     traitApplyLocalAction('sniper',source,target);return;
   }
@@ -393,7 +418,7 @@ clickSquare=function(x,y){
       else{
       const {kind,color,ability,star,unitId}=S.traitPlacement;
       let piece=unitId?(color==='w'?S.white:S.black).find(candidate=>candidate.id===unitId):null;
-      if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
+      if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.captureCount=0;piece.madKnightActive=false;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
       else{const maxHp=star===1?1:star===3&&kind==='k'&&ability==='zombie'?3:2;piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:maxHp,maxHp,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
       S.board[y][x]=copyPiece(piece);S.selected=null;
       if(kind==='p'&&star===3&&ability==='revolution')traitTryRevolution(color);
@@ -447,7 +472,7 @@ readyRoom=function(...args){
 function traitApplyRemoteAbility(message){
   const {side,action,x,y,targetX,targetY,toX,toY}=message,source=S.board?.[y]?.[x];if(!source)return;
   if(action==='sniper'){
-    const target=S.board[targetY]?.[targetX];if(!target||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;source.sniperUsedRound=S.round;if(target.hp>1)target.hp--;else S.board[targetY][targetX]=null;if(target.kind==='q'&&target.ability==='empress'&&!S.board.flat().some(piece=>piece?.id===target.id))S._riftEmpressWinner=side;writeBack(S.board);
+    const target=S.board[targetY]?.[targetX];if(source.kind!=='b'||source.ability!=='sniper'||source.color!==side||source.sniperUsedRound===S.round||!target||target.color===side||target.kind==='k')return;source.sniperUsedRound=S.round;S.board[targetY][targetX]=null;if(target.kind==='q'&&target.ability==='empress')S._riftEmpressWinner=side;writeBack(S.board);
   }else if(action==='wizard'){
     const target=S.board[targetY]?.[targetX];if(!target||S.board[toY]?.[toX])return;S.board[targetY][targetX]=null;target.x=toX;target.y=toY;S.board[toY][toX]=target;writeBack(S.board);
   }else if(action==='mount'){
@@ -681,6 +706,18 @@ pseudo=function(board,x,y){
   return moves;
 };
 
+const riftFortifyPseudoBefore= pseudo;
+pseudo=function(board,x,y){
+  const piece=board?.[y]?.[x],moves=riftFortifyPseudoBefore(board,x,y);
+  if(piece?.kind!=='r'||piece.ability!=='fortify')return moves;
+  return moves.map(move=>{
+    const target=board[move.ty]?.[move.tx];
+    const vertical=(y===0||y===7)&&move.tx===x&&move.ty!==y;
+    const horizontal=(x===0||x===7)&&move.ty===y&&move.tx!==x;
+    return target&&target.color!==piece.color&&(vertical||horizontal)?{...move,fortify:true}:move;
+  });
+};
+
 function riftProtectedKingSide(board,color){
   return board.flat().some(piece=>piece?.color===color&&((piece.kind==='k'&&piece.ability==='democracy')||(piece.kind==='q'&&piece.ability==='empress')));
 }
@@ -856,8 +893,8 @@ renderBoard=function(...args){
   for(const [key,kinds] of regionCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;cell.classList.add('trait-zone');cell.style.setProperty('--trait-zone-fill',blend(kinds,regionColor,Math.min(.42,.20+.09*(kinds.size-1))));const outlined=[...kinds].filter(kind=>outlineColor[kind]);if(outlined.length)cell.style.setProperty('--trait-zone-outline',blend(outlined,outlineColor));}
   for(const key of outlineCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;for(const [edge,dx,dy] of [['top',0,1],['right',1,0],['bottom',0,-1],['left',-1,0]])if(!outlineCells.has(`${x+dx},${y+dy}`))cell.classList.add(`zone-edge-${edge}`);}
   const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'),wires=[];
-  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+(7-y)*100+(horizontal?jitter:0)}`);}wires.push(`<polyline stroke="${a.color==='b'?'#35c765':'#39a8ff'}" points="${points.join(' ')}"/>`);}
-  const boardElement=$('board');boardElement.querySelector('.magnet-overlay')?.remove();if(wires.length){const border=parseFloat(getComputedStyle(boardElement).borderLeftWidth)||0,overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','magnet-overlay');overlay.setAttribute('viewBox','0 0 800 800');overlay.setAttribute('aria-hidden','true');overlay.style.inset=`${border}px`;overlay.style.width=`calc(100% - ${border*2}px)`;overlay.style.height=`calc(100% - ${border*2}px)`;overlay.innerHTML=`<defs><filter id="magnetGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g fill="none" stroke="#39a8ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#magnetGlow)">${wires.join('')}</g>`;boardElement.append(overlay);}
+  for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+(7-y)*100+(horizontal?jitter:0)}`);}wires.push({color:a.color==='b'?'#35c765':'#39a8ff',line:`<polyline points="${points.join(' ')}"/>`});}
+  const boardElement=$('board');boardElement.querySelector('.magnet-overlay')?.remove();if(wires.length){const border=parseFloat(getComputedStyle(boardElement).borderLeftWidth)||0,overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','magnet-overlay');overlay.setAttribute('viewBox','0 0 800 800');overlay.setAttribute('aria-hidden','true');overlay.style.inset=`${border}px`;overlay.style.width=`calc(100% - ${border*2}px)`;overlay.style.height=`calc(100% - ${border*2}px)`;const colors=[...new Set(wires.map(wire=>wire.color))],groups=colors.map(color=>`<g fill="none" stroke="${color}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#magnetGlow)">${wires.filter(wire=>wire.color===color).map(wire=>wire.line).join('')}</g>`).join('');overlay.innerHTML=`<defs><filter id="magnetGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${groups}`;boardElement.append(overlay);}
   return result;
 };
 
@@ -900,5 +937,4 @@ document.addEventListener('click',event=>{
 },true);
 
 riftSyncVolumeControl();
-
 
