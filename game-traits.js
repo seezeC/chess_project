@@ -395,7 +395,7 @@ clickSquare=function(x,y){
       const {kind,color,ability,star,unitId}=S.traitPlacement;
       let piece=unitId?(color==='w'?S.white:S.black).find(candidate=>candidate.id===unitId):null;
       if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
-      else{piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:star===1?1:star,maxHp:star===1?1:star,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
+      else{const maxHp=star===1?1:star===3&&kind==='k'&&ability==='zombie'?3:2;piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:maxHp,maxHp,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
       S.board[y][x]=copyPiece(piece);S.selected=null;
       if(kind==='p'&&star===3&&ability==='revolution')traitTryRevolution(color);
       else if(kind==='p'&&star===2)traitTryRevolution(color);
@@ -408,7 +408,7 @@ clickSquare=function(x,y){
       if(target?.color===S.selected.color){S.selected=target;S.legal=legalMoves(S.board,target.color).filter(move=>move.fx===x&&move.fy===y);render();return;}
       S.selected=null;S.legal=[];render();return;
     }
-    if(target){S.selected=target;S.legal=legalMoves(S.board,target.color).filter(move=>move.fx===x&&move.fy===y);render();}return;
+    if(target){if(S.traitSandboxPlaying&&target.color!==S.side)return;S.selected=target;S.legal=legalMoves(S.board,target.color).filter(move=>move.fx===x&&move.fy===y);render();}return;
   }
   if(['traitSniper','traitWizardPick','traitWizardPlace','traitMountPick'].includes(S.abilityMode?.type)){traitHandleAbilitySquare(x,y);return;}
   return traitClickBeforeSandbox(x,y);
@@ -487,7 +487,7 @@ function traitPieceImageUrl(piece){
 }
 function traitPieceArt(piece){
   const ability=piece?.ability;if(!ability)return '';
-  const ink='#101010', paper='#fff', red='#c8202d', vanguardFlag=piece.color==='w'?paper:ink, vanguardOutline=piece.color==='w'?ink:paper, common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
+  const ink=piece.color==='w'?'#101010':'#fff', paper=piece.color==='w'?'#fff':'#101010', red='#c8202d', vanguardFlag=paper, vanguardOutline=ink, common=`stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"`;
   const art={
     charge:`<path ${common} fill="${paper}" d="M28 45 50 34 72 45 67 72 50 84 33 72Z"/><path ${common} fill="${paper}" d="M31 33q2-19 19-19t19 19l-6 5H37Z"/><path ${common} fill="${red}" d="M38 54h24v7H38z"/>`,
     claw:`<g ${common} fill="${red}"><ellipse cx="50" cy="57" rx="14" ry="18"/><path fill="${paper}" d="M38 46 27 39 19 25 27 21 37 33 45 36M62 46 73 39 81 25 73 21 63 33 55 36"/><path d="m25 25-8-6 3-8 10 8m45 6 8-6-3-8-10 8"/><path fill="${paper}" d="m42 70-7 10m23-10 7 10"/></g>`,
@@ -541,6 +541,7 @@ renderBoard=function(...args){
   for(const cell of $('board').children){
     const {x,y}=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[y]?.[x],glyph=cell.querySelector('.piece');
     if(!piece||!glyph)continue;
+    if(S.mode==='sandbox'){glyph.textContent=icon(piece.kind,piece.color);glyph.classList.remove('w','b');glyph.classList.add(piece.color);}
     glyph.querySelector('.trait-piece-art')?.remove();
     glyph.classList.toggle('trait-ring-piece',piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-art-small',TRAIT_SMALL_ART.has(piece.ability));
@@ -549,6 +550,7 @@ renderBoard=function(...args){
     glyph.classList.toggle('mad-knight-active',piece.kind==='n'&&piece.ability==='mad-knight'&&piece.madKnightActive);
     glyph.classList.toggle('trait-base-hidden',piece.kind==='r'&&piece.ability==='mace'||piece.kind==='n'&&piece.ability==='ring');
     glyph.classList.toggle('trait-revolution-red',piece.kind==='p'&&piece.ability==='revolution');
+    const artEntry=TRAIT_PIECE_IMAGE_FILES[piece.kind]?.[piece.ability];glyph.classList.toggle('trait-art-color-shared',!!artEntry?.startsWith('@'));
     const img=glyph.querySelector('img');if(img)img.style.transform=piece.kind==='n'&&piece.ability==='backstep'?'rotate(180deg)':'';
     const traitImage=traitPieceImageUrl(piece);
     if(traitImage&&img){if(img.getAttribute('src')!==traitImage)img.src=traitImage;img.alt=piece.kind==='n'&&piece.ability==='ring'?`${piece.color==='w'?'백':'흑'} 기둥`:`${piece.color==='w'?'백':'흑'} ${NAME[piece.kind]||piece.kind}`;glyph.classList.add('trait-art-replaced');}
@@ -580,14 +582,15 @@ document.addEventListener('pointermove',event=>{
 
 function traitBuildSandbox(){
   if(roomSocket){roomSocket.close();roomSocket=null;}
-  S=initialState();S.gameMode='sandbox';S.mode='sandbox';S.round=1;S.playerColor='w';S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];S.side='w';S.traitPlacement=null;S.traitTool='place';S.revolutionActive=false;S.revolutionColor=null;
+  S=initialState();S.gameMode='sandbox';S.mode='sandbox';S.round=1;S.playerColor='w';S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];S.side='w';S.traitPlacement=null;S.traitTool='place';S.traitSandboxPlaying=false;S.traitSandboxStarted=false;S.revolutionActive=false;S.revolutionColor=null;
   const wk=unit('lab_w_king','w','k',4,0,{isRoyal:true,star:1,hp:1,maxHp:1});const bk=unit('lab_b_king','b','k',4,7,{isRoyal:true,star:1,hp:1,maxHp:1});S.white.push(wk);S.black.push(bk);S.board[0][4]=copyPiece(wk);S.board[7][4]=copyPiece(bk);
-  S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn" id="traitEraseMode">지우개</button><button class="btn warn" id="traitResetBoard">기물판 초기화</button><button class="btn" id="traitTurnButton">차례 넘기기</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
+  S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn" id="traitEraseMode">지우개</button><button class="btn warn" id="traitResetBoard">기물판 초기화</button><button class="btn" id="traitTurnButton">차례 넘기기</button><button class="btn primary" id="traitGameToggle">게임 시작</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
   $('board')?.closest('.board-panel')?.after($('traitLabPanel'));
   $('traitLabExit').onclick=()=>{$('traitLabPanel')?.remove();document.body.classList.remove('trait-lab');S=initialState();S.board=makeBoard();freshOffers();recordPosition();showStartMenu();render();};
   $('traitEraseMode').onclick=()=>{if(S.traitTool==='erase')traitUpdateSandboxPlacement();else{S.traitTool='erase';S.traitPlacement=null;S.selected=null;S.legal=[];render();}};
   $('traitResetBoard').onclick=traitResetSandboxBoard;
-  $('traitTurnButton').onclick=()=>{S.side=S.side==='w'?'b':'w';S.traitSandboxExtraPieceId=null;S.selected=null;S.legal=[];render();};
+  $('traitTurnButton').onclick=()=>{if(S.traitSandboxPlaying)return;S.side=S.side==='w'?'b':'w';S.traitSandboxExtraPieceId=null;S.selected=null;S.legal=[];render();};
+  $('traitGameToggle').onclick=traitToggleSandboxGame;
   $('traitKindSelect').onchange=()=>{traitRefreshSandboxAbilities();traitUpdateSandboxPlacement();};
   $('traitAbilitySelect').onchange=()=>traitUpdateSandboxPlacement();$('traitColorSelect').onchange=traitUpdateSandboxPlacement;$('traitStarSelect').onchange=traitUpdateSandboxPlacement;
   traitRefreshSandboxAbilities();traitUpdateSandboxPlacement();render();
@@ -598,16 +601,26 @@ function traitRefreshSandboxAbilities(){
   if(!select.options.length){const option=document.createElement('option');option.value='';option.textContent='특성 없음';select.append(option);}
 }
 function traitUpdateSandboxPlacement(){
-  if(S.mode!=='sandbox')return;
+  if(S.mode!=='sandbox'||S.traitSandboxPlaying)return;
   S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect')?.value||'p',color:$('traitColorSelect')?.value||'w',ability:$('traitAbilitySelect')?.value||null,star:Number($('traitStarSelect')?.value||3)};
   const button=$('traitEraseMode');if(button)button.textContent='지우개';
 }
-function traitResetSandboxBoard(){
+function traitToggleSandboxGame(){
   if(S.mode!=='sandbox')return;
+  const panel=$('traitLabPanel'),button=$('traitGameToggle');
+  S.traitSandboxPlaying=!S.traitSandboxPlaying;panel?.classList.toggle('playing',S.traitSandboxPlaying);
+  if(S.traitSandboxPlaying){if(!S.traitSandboxStarted){S.side='w';S.traitSandboxStarted=true;}S.traitTool='move';S.traitPlacement=null;button.textContent='일시정지';button.classList.remove('primary');}
+  else{S.traitTool='place';button.textContent='게임 시작';button.classList.add('primary');traitUpdateSandboxPlacement();}
+  S.selected=null;S.legal=[];
+  if(S.traitSandboxPlaying&&S.traitSandboxExtraPieceId){const bonus=S.board.flat().find(piece=>piece?.id===S.traitSandboxExtraPieceId);if(bonus){S.selected=bonus;S.legal=legalMoves(S.board,S.side,bonus.id);}}
+  render();
+}
+function traitResetSandboxBoard(){
+  if(S.mode!=='sandbox'||S.traitSandboxPlaying)return;
   S.board=Array.from({length:8},()=>Array(8).fill(null));S.white=[];S.black=[];
   const wk=unit('lab_w_king','w','k',4,0,{isRoyal:true,star:1,hp:1,maxHp:1}),bk=unit('lab_b_king','b','k',4,7,{isRoyal:true,star:1,hp:1,maxHp:1});
   S.white.push(wk);S.black.push(bk);S.board[0][4]=copyPiece(wk);S.board[7][4]=copyPiece(bk);
-  S.side='w';S.revolutionActive=false;S.revolutionColor=null;S.traitSandboxExtraPieceId=null;S._riftIdolQueue=[];S.pendingPromotion=null;S.abilityMode=null;S.selected=null;S.legal=[];S.lastMove=null;S.log=[];S.traitTool='place';traitUpdateSandboxPlacement();render();
+  S.side='w';S.traitSandboxPlaying=false;S.traitSandboxStarted=false;$('traitLabPanel')?.classList.remove('playing');const toggle=$('traitGameToggle');if(toggle){toggle.textContent='게임 시작';toggle.classList.add('primary');}S.revolutionActive=false;S.revolutionColor=null;S.traitSandboxExtraPieceId=null;S._riftIdolQueue=[];S.pendingPromotion=null;S.abilityMode=null;S.selected=null;S.legal=[];S.lastMove=null;S.log=[];S.traitTool='place';traitUpdateSandboxPlacement();render();
 }
 function traitRenderSandboxBench(){
   const host=$('traitLabBench');if(!host||S.mode!=='sandbox')return;
@@ -627,8 +640,8 @@ render=function(...args){
   if(S.mode==='sandbox'){
     document.body.classList.add('trait-lab');
     const actor=S.selected?.kind?S.selected:null;
-    $('turnTag').textContent=S.side==='w'?'WHITE TO MOVE':'BLACK TO MOVE';$('statusLine').textContent=S.abilityMode?'특성의 목표를 선택하세요.':actor?`${NAME[actor.kind]} 선택 · ${actor.ability?ABILITY_OPTIONS[actor.kind]?.find(option=>option[0]===actor.ability)?.[1]||'':''}`:'';
-    $('phasePill').textContent='자유 테스트';$('stageLabel').textContent='TRAIT SANDBOX';$('startBtn').style.display='none';$('roundProgress').hidden=true;
+    $('turnTag').textContent=S.side==='w'?'WHITE TO MOVE':'BLACK TO MOVE';$('statusLine').textContent=S.traitSandboxPlaying?`${S.side==='w'?'백':'흑'} 차례입니다.`:S.abilityMode?'특성의 목표를 선택하세요.':actor?`${NAME[actor.kind]} 선택 · ${actor.ability?ABILITY_OPTIONS[actor.kind]?.find(option=>option[0]===actor.ability)?.[1]||'':''}`:'';
+    $('phasePill').textContent=S.traitSandboxPlaying?'자유 대국':'자유 테스트';$('stageLabel').textContent=S.traitSandboxPlaying?'TRAIT MATCH':'TRAIT SANDBOX';$('startBtn').style.display='none';$('roundProgress').hidden=true;
     traitRenderSandboxBench();
   }else document.body.classList.remove('trait-lab');
   return result;
@@ -828,16 +841,21 @@ const riftTraitRenderBeforeFinalArt=renderBoard;
 renderBoard=function(...args){
   const result=riftTraitRenderBeforeFinalArt(...args);
   const cells=[...$('board').children].filter(cell=>cell.matches('.sq'));
-  for(const cell of cells)cell.classList.remove('idol-zone','sanctuary-zone','magnet-field','idol-edge-top','idol-edge-right','idol-edge-bottom','idol-edge-left','sanctuary-edge-top','sanctuary-edge-right','sanctuary-edge-bottom','sanctuary-edge-left');
+  for(const cell of cells){cell.classList.remove('idol-zone','sanctuary-zone','magnet-field','trait-zone','zone-edge-top','zone-edge-right','zone-edge-bottom','zone-edge-left','idol-edge-top','idol-edge-right','idol-edge-bottom','idol-edge-left','sanctuary-edge-top','sanctuary-edge-right','sanctuary-edge-bottom','sanctuary-edge-left');cell.style.removeProperty('--trait-zone-fill');cell.style.removeProperty('--trait-zone-outline');}
   for(const cell of cells){const pos=squareIndex(cell.getAttribute('aria-label')),piece=S.board?.[pos.y]?.[pos.x],art=cell.querySelector('.trait-piece-art');if(!piece||!art)continue;
     if(piece.ability==='growth'&&piece.growthSize){art.style.transform=`scale(${Math.min(1.25,0.72+piece.growthSize*0.1)})`;}
   }
   const cellAt=(x,y)=>inside(x,y)?$('board').querySelector(`[aria-label="${coord(x,y)}"]`):null;
-  const markRegion=(name,squares)=>{const set=new Set(squares.map(([x,y])=>`${x},${y}`)),edges=[['top',0,-1],['right',1,0],['bottom',0,1],['left',-1,0]];for(const [x,y] of squares){const cell=cellAt(x,y);if(!cell)continue;cell.classList.add(`${name}-zone`);for(const [edge,dx,dy] of edges)if(!set.has(`${x+dx},${y+dy}`))cell.classList.add(`${name}-edge-${edge}`);}};
+  const regionCells=new Map(),addRegion=(name,squares)=>{for(const [x,y] of squares){if(!inside(x,y))continue;const key=`${x},${y}`,cell=cellAt(x,y);if(!cell)continue;let kinds=regionCells.get(key);if(!kinds)regionCells.set(key,kinds=new Set());kinds.add(name);cell.classList.add(`${name}-zone`);}};
+  for(const cell of cells)if(cell.classList.contains('ring-zone')){const pos=squareIndex(cell.getAttribute('aria-label'));addRegion('ring',[[pos.x,pos.y]]);}
   for(const piece of S.board.flat().filter(Boolean)){
-    if(piece.kind==='q'&&piece.ability==='idol'){const area=[];for(let y=piece.y-1;y<=piece.y+1;y++)for(let x=piece.x-1;x<=piece.x+1;x++)if(inside(x,y))area.push([x,y]);markRegion('idol',area);}
-    if(piece.kind==='r'&&piece.ability==='paladin'){const area=[[piece.x,piece.y],[piece.x+1,piece.y],[piece.x-1,piece.y],[piece.x,piece.y+1],[piece.x,piece.y-1]].filter(([x,y])=>inside(x,y));markRegion('sanctuary',area);}
+    if(piece.kind==='q'&&piece.ability==='idol'){const area=[];for(let y=piece.y-1;y<=piece.y+1;y++)for(let x=piece.x-1;x<=piece.x+1;x++)area.push([x,y]);addRegion('idol',area);}
+    if(piece.kind==='r'&&piece.ability==='paladin')addRegion('sanctuary',[[piece.x,piece.y],[piece.x+1,piece.y],[piece.x-1,piece.y],[piece.x,piece.y+1],[piece.x,piece.y-1]]);
   }
+  const regionColor={ring:[204,145,238],idol:[244,164,212],sanctuary:[244,223,140]},outlineColor={idol:[238,131,190],sanctuary:[230,198,77]},outlineCells=new Set([...regionCells].filter(([,kinds])=>kinds.has('idol')||kinds.has('sanctuary')).map(([key])=>key));
+  const blend=(kinds,palette,alpha)=>{const colors=[...kinds].map(kind=>palette[kind]).filter(Boolean);if(!colors.length)return '';const rgb=[0,1,2].map(index=>Math.round(colors.reduce((sum,color)=>sum+color[index],0)/colors.length));return alpha==null?`rgb(${rgb.join(',')})`:`rgba(${rgb.join(',')},${alpha})`;};
+  for(const [key,kinds] of regionCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;cell.classList.add('trait-zone');cell.style.setProperty('--trait-zone-fill',blend(kinds,regionColor,Math.min(.42,.20+.09*(kinds.size-1))));const outlined=[...kinds].filter(kind=>outlineColor[kind]);if(outlined.length)cell.style.setProperty('--trait-zone-outline',blend(outlined,outlineColor));}
+  for(const key of outlineCells){const [x,y]=key.split(',').map(Number),cell=cellAt(x,y);if(!cell)continue;for(const [edge,dx,dy] of [['top',0,1],['right',1,0],['bottom',0,-1],['left',-1,0]])if(!outlineCells.has(`${x+dx},${y+dy}`))cell.classList.add(`zone-edge-${edge}`);}
   const magnets=S.board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'),wires=[];
   for(let i=0;i<magnets.length;i++)for(let j=i+1;j<magnets.length;j++){const a=magnets[i],b=magnets[j];if(a.color!==b.color||(a.x!==b.x&&a.y!==b.y))continue;const horizontal=a.y===b.y,forward=horizontal?Math.sign(b.x-a.x):Math.sign(b.y-a.y),count=Math.abs(horizontal?b.x-a.x:b.y-a.y),points=[];for(let step=0;step<=count;step++){const x=horizontal?a.x+forward*step:a.x,y=horizontal?a.y:a.y+forward*step,jitter=step>0&&step<count?(step%2?8:-8):0;points.push(`${50+x*100+(horizontal?0:jitter)},${50+(7-y)*100+(horizontal?jitter:0)}`);}wires.push(`<polyline points="${points.join(' ')}"/>`);}
   const boardElement=$('board');boardElement.querySelector('.magnet-overlay')?.remove();if(wires.length){const border=parseFloat(getComputedStyle(boardElement).borderLeftWidth)||0,overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','magnet-overlay');overlay.setAttribute('viewBox','0 0 800 800');overlay.setAttribute('aria-hidden','true');overlay.style.inset=`${border}px`;overlay.style.width=`calc(100% - ${border*2}px)`;overlay.style.height=`calc(100% - ${border*2}px)`;overlay.innerHTML=`<defs><filter id="magnetGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g fill="none" stroke="#39a8ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#magnetGlow)">${wires.join('')}</g>`;boardElement.append(overlay);}
