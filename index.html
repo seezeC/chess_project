@@ -48,19 +48,20 @@
 .clock-card span{font-size:15px;font-weight:700;color:#b8c5ba}.clock-card strong{font:700 clamp(25px,3.2vw,38px)/1 'DM Mono',monospace;letter-spacing:.04em;color:var(--text);font-variant-numeric:tabular-nums}
 .clock-card.active{border-color:var(--lime);background:#253126;box-shadow:0 0 0 2px #c4f27722}.clock-card.low-time strong{color:var(--red)}.prep-clock-card{background:#29241a;border-color:#846b39}.prep-clock-card strong{color:var(--gold)}
 .promotion-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}.promotion-choice{display:grid;justify-items:center;gap:6px;min-height:96px;padding:11px 5px;background:#151b18;border:1px solid #46534a;border-radius:9px;font-weight:700}.promotion-choice:hover{border-color:var(--lime);background:#29332d}.promotion-choice .piece{font-size:42px!important}.promotion-cancel{margin-top:10px}
-.sq.three-star .piece{color:#c8202d!important;filter:none!important;text-shadow:none!important}.sq.three-star .piece img{filter:grayscale(1) contrast(1.12)!important}.sq.three-star .star{display:none!important}
+.sq.three-star .piece.w{color:var(--cream)!important;text-shadow:0 1px 1px #28322c,1px 2px 1px #334039,-1px -1px 0 #aeb5a4!important;filter:none!important}.sq.three-star .piece.b{color:#27352d!important;text-shadow:0 1px 0 #f5f4df66!important;filter:none!important}.sq.three-star .piece img{filter:none!important}.sq.three-star .star{display:none!important}
 #riftAbilityTooltip{position:fixed;z-index:1200;display:flex;flex-direction:column;gap:4px;max-width:min(310px,calc(100vw - 24px));padding:10px 12px;border:1px solid #c99d36;border-radius:8px;background:#172019f5;color:#e9eee8;box-shadow:0 8px 28px #000a;pointer-events:none}#riftAbilityTooltip[hidden]{display:none}#riftAbilityTooltip small{color:#e8bd4a;font:11px 'DM Mono',monospace;letter-spacing:.04em}#riftAbilityTooltip strong{font-size:14px}#riftAbilityTooltip span{font-size:12px;line-height:1.5;color:#d0d9d1}
 @media(max-width:760px){.clock-card{padding:9px 11px}.clock-card span{font-size:13px}.clock-card strong{font-size:clamp(23px,7vw,32px)}.eco-cost strong{font-size:18px!important}.promotion-choice{min-height:84px}}
 </style>
 <style>
-/* Trait art uses only red, black and white; ★3 pieces use a red accent instead of gold. */
-.sq.three-star .piece{color:#c8202d!important;filter:none!important;text-shadow:none!important}
-.sq.three-star .piece img{filter:grayscale(1) contrast(1.12)!important}
+/* Trait art uses red, black and white while preserving each piece's side color. */
+.sq.three-star .piece.w{color:var(--cream)!important;text-shadow:0 1px 1px #28322c,1px 2px 1px #334039,-1px -1px 0 #aeb5a4!important;filter:none!important}
+.sq.three-star .piece.b{color:#27352d!important;text-shadow:0 1px 0 #f5f4df66!important;filter:none!important}
+.sq.three-star .piece img{filter:none!important}
 .sq.three-star .star{display:none!important}
 .trait-piece-art{filter:drop-shadow(0 1px 2px #000)!important}
 
 
-.piece.mad-knight-active{color:#c8202d!important;filter:none!important}
+.piece.mad-knight-active{filter:none!important}
 #riftAbilityTooltip{border-color:#c8202d!important;background:#111!important;color:#fff!important}
 #riftAbilityTooltip small{color:#ff5964!important}
 #riftAbilityTooltip span{color:#eee!important}
@@ -244,6 +245,7 @@ body{overflow-x:hidden;min-height:100svh}
 .glossary-piece-image img{width:24px;height:24px;object-fit:contain}
 .piece.trait-base-hidden img{opacity:0!important;filter:none!important}
 .piece.trait-art-replaced,.piece.trait-ring-piece{display:grid;place-items:center;width:min(100%,60px);height:min(100%,60px);line-height:0}
+.piece.trait-art-replaced,.piece.trait-base-hidden{font-size:0!important}
 .piece.trait-art-replaced img{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
 .piece.trait-art-small img{transform:scale(.78)}
 .piece.trait-art-revolution img{transform:scale(.68)}
