@@ -579,8 +579,8 @@ beginAbility = function () {
     S.statusText='킹 주변의 빈칸을 눌러 분신을 소환하세요.';render();return;
   }
   if (piece?.kind==='q'&&piece.ability==='abduct') {
-    S.abilityMode={type:'roomAbductPick',queenId:piece.id};S.legal=queenRaySquares(S.board,piece.x,piece.y,false).filter(square=>square.p&&square.p.kind!=='k'&&square.p.kind!=='decoy').map(square=>({tx:square.x,ty:square.y}));
-    S.statusText='퀸 사정거리 안의 기물을 선택하세요.';render();
+    S.abilityMode={type:'roomAbductPick',queenId:piece.id};S.legal=queenRaySquares(S.board,piece.x,piece.y,false).filter(square=>square.p&&square.p.color!==piece.color&&square.p.kind!=='decoy').map(square=>({tx:square.x,ty:square.y}));
+    S.statusText='퀸의 행마선에 있는 적 기물을 선택하세요.';render();
   }
 };
 
@@ -597,7 +597,7 @@ function riftHandleRoomAbilitySquare(x,y) {
   }
   if(mode?.type==='roomAbductPick'){
     const target=S.board[y]?.[x],queen=S.board.flat().find(piece=>piece?.id===mode.queenId);if(!target||!queen||!S.legal.some(move=>move.tx===x&&move.ty===y))return;
-    S.abilityMode={type:'roomAbductPlace',queenId:queen.id,targetX:x,targetY:y};S.legal=riftQueenAbductTargets(queen,target).map(square=>({tx:square.x,ty:square.y}));S.statusText='선택한 기물을 퀸 사정거리 안 빈칸으로 옮기세요.';render();return;
+    S.abilityMode={type:'roomAbductPlace',queenId:queen.id,targetX:x,targetY:y};S.legal=riftQueenAbductTargets(queen,target).map(square=>({tx:square.x,ty:square.y}));S.statusText='같은 선의 빈칸을 선택해 끌어오거나 밀어내세요.';render();return;
   }
   if(mode?.type==='roomAbductPlace'){
     if(!S.legal.some(move=>move.tx===x&&move.ty===y))return;const queen=S.board.flat().find(piece=>piece?.id===mode.queenId);if(!queen)return;
@@ -1111,14 +1111,14 @@ function closeGlossary() {
 }
 
 const RIFT_TUTORIAL_STEPS = [
-  { selector:'#board', label:'기본 규칙', title:'체스판에서 대국해요', text:'기물은 체스의 기본 행마법으로 움직입니다. 상대 킹이 체크메이트되면 그 라운드는 즉시 끝나요. 기물은 잡히면 사라지고, 성급이 오른 기물은 목숨이 더 많습니다.' },
+  { selector:'#board', label:'기본 규칙', title:'체스판에서 대국해요', text:'기물은 체스의 기본 행마법으로 움직입니다. 상대 킹이 체크메이트가 되어도 계속 진행되며 킹을 직접 잡아야 승리합니다. 기물은 잡히면 사라지고, 성급이 오른 기물은 목숨이 더 많습니다.' },
   { selector:'#phasePill', label:'라운드 흐름', title:'네 단계로 이어집니다', text:'Opening은 8수, Mid는 14수, Last는 20수를 두면 정비로 넘어갑니다. End는 승부가 날 때까지 진행해요. 대국은 최대 5분, 정비는 최대 2분입니다.' },
   { selector:'.economy', label:'레벨과 골드', title:'레벨로 더 큰 군대를 꾸려요', text:'레벨이 오르면 필드 코스트 한도와 정비 때 둘 수 있는 선행 수가 늘어요. 기물 비용이 한도를 넘으면 배치할 수 없습니다. 남은 골드는 10골드마다 이자 1골드, 최대 5골드를 받아요.' },
   { selector:'#offers', label:'상점', title:'필요한 기물을 영입해요', text:'상점은 네 칸입니다. 기물을 사면 그 칸은 비고, 리롤하거나 다음 정비가 시작될 때 새로 채워집니다. 구매한 기물은 대기석에 들어옵니다.' },
   { selector:'#benchSection', label:'대기석', title:'대기석에서 합성하고 배치해요', text:'같은 종류와 성급의 기물 3개가 대기석에 모이면 ★2로 자동 합성됩니다. ★2 두 개는 ★3이 되고 특성을 고릅니다. 기물을 대기석에서 보드로 드래그해 배치할 수 있어요.' },
   { selector:'#levelNote', label:'정비', title:'다음 라운드를 준비해요', text:'정비 중 기본 기물은 허용된 시작 칸 사이에서 무료로 옮길 수 있어요. 그 밖의 합법 수는 레벨만큼만 둘 수 있습니다. 폰은 같은 열에 겹치지 않게 배치하고, 초기화하면 정비를 시작한 위치로 돌아갑니다.' },
   { selector:'#board', label:'조작', title:'클릭하거나 드래그하세요', text:'기물을 한 번 눌러 선택하고, 한 번 더 눌러 선택을 해제할 수 있어요. 기물을 끌면 가능한 칸이 표시되고, 그 칸에 놓으면 이동합니다. 대기석 기물도 보드로 끌어 배치할 수 있습니다.' },
-  { selector:'.log-panel', label:'기록과 승패', title:'기록은 언제든, 평가는 대국 뒤에', text:'수 기록은 진행 중에도 볼 수 있고, 수 평가와 엔진 평가는 게임이 끝난 뒤 복기에서 열립니다. 체크메이트나 시간 초과로 승패가 정해지며, 상대가 나가면 기권승으로 처리됩니다.' },
+  { selector:'.log-panel', label:'기록과 승패', title:'기록은 언제든, 평가는 대국 뒤에', text:'수 기록은 진행 중에도 볼 수 있고, 수 평가와 엔진 평가는 게임이 끝난 뒤 복기에서 열립니다. 킹을 직접 잡거나 시간 초과로 승패가 정해지며, 상대가 나가면 기권승으로 처리됩니다.' },
   { selector:'#glossaryButton', label:'특성 사전', title:'특성은 사전에서 다시 볼 수 있어요', text:'화면 위쪽 책 아이콘을 눌러 언제든 기물별 ★3 특성을 확인하세요. 이제 메뉴로 돌아가 원하는 모드로 시작해 보세요.' }
 ];
 let riftTutorialIndex = -1;
@@ -1255,4 +1255,3 @@ render=function(...args){
 };
 freshOffers();
 render();
-
