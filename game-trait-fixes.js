@@ -128,11 +128,11 @@
   function queenTelekinesisOptions(board, queen, target) {
     const dx = target.x - queen.x, dy = target.y - queen.y;
     if ((!dx && !dy) || (dx && dy && Math.abs(dx) !== Math.abs(dy))) return [];
-    const sx = Math.sign(dx), sy = Math.sign(dy), distance = Math.max(Math.abs(dx), Math.abs(dy)), options = [];
-    for (let step = 1; step < distance; step++) {
-      const x = queen.x + sx * step, y = queen.y + sy * step;
-      if (board[y][x]) break;
-      options.push({ x, y, slide: 'pull' });
+    const sx = Math.sign(dx), sy = Math.sign(dy), options = [];
+    const forward = queen.color === 'w' ? -1 : 1;
+    for (const [ox, oy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, forward], [1, forward]]) {
+      const x = queen.x + ox, y = queen.y + oy;
+      if (inside(x, y) && !(x === target.x && y === target.y) && !board[y][x]) options.push({ x, y, slide: 'pull' });
     }
     const pushed = cloneBoard(board), movedTarget = pushed[target.y][target.x];
     if (pushTelekinesisToEnd(pushed, movedTarget, sx, sy)) options.push({ x: movedTarget.x, y: movedTarget.y, slide: 'push' });
@@ -165,11 +165,14 @@
     return moved;
   }
 
-  function applyTelekinesis(board, targetX, targetY, toX, toY, slide) {
+  function applyTelekinesis(board, queen, targetX, targetY, toX, toY, slide) {
     const target = board[targetY]?.[targetX];
-    if (!target) return false;
+    if (!queen || !target || !inside(toX, toY)) return false;
     if (slide === 'pull') {
-      if (board[toY]?.[toX]) return false;
+      const forward = queen.color === 'w' ? -1 : 1;
+      const allowed = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, forward], [1, forward]]
+        .some(([ox, oy]) => queen.x + ox === toX && queen.y + oy === toY);
+      if (!allowed || (targetX === toX && targetY === toY) || board[toY]?.[toX]) return false;
       board[targetY][targetX] = null;
       target.x = toX; target.y = toY; target.hasMoved = true; board[toY][toX] = target;
       return true;
@@ -226,7 +229,7 @@
       S.abilityMode = null; S.legal = []; S.selected = null; S.statusText = '염동력 사용을 확인하고 있습니다.'; render(); return;
     }
     const next = cloneBoard(S.board);
-    if (!applyTelekinesis(next, target.x, target.y, x, y, option.slide)) { riftPlayRejectedActionBeep(); return; }
+    if (!applyTelekinesis(next, queen, target.x, target.y, x, y, option.slide)) { riftPlayRejectedActionBeep(); return; }
     if (inCheck(next, queen.color)) { riftPlayRejectedActionBeep(); return; }
     const from = coord(target.x, target.y), to = coord(x, y);
     S.board = next; writeBack(S.board); S.halfmoveClock = 0; S.lastMove = { fx: queen.x, fy: queen.y, tx: x, ty: y };
@@ -447,7 +450,7 @@
       const queen = board[y][x], target = board[targetY]?.[targetX];
       if (!queen || !target) return;
       const option = queenTelekinesisOptions(board, queen, target).find(move => move.x === toX && move.y === toY);
-      if (!option || !applyTelekinesis(board, targetX, targetY, toX, toY, option.slide)) return;
+      if (!option || !applyTelekinesis(board, queen, targetX, targetY, toX, toY, option.slide)) return;
     }
     writeBack(board);
     board.ep = null; S.halfmoveClock = 0;
@@ -458,7 +461,7 @@
     recordPosition(); S.statusText = side === S.playerColor ? '특수 능력을 사용했습니다.' : '상대가 특수 능력을 사용했습니다.'; render();
   };
 
-  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법이 닿는 적 기물을 선택해 자신의 앞으로 당기거나, 밀치면 그 선 위의 기물들이 보드 끝 또는 더 이상 밀 수 없는 곳까지 함께 밀려납니다.';
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법이 닿는 적 기물을 선택해 상하좌우 또는 앞쪽 대각선의 인접한 칸으로 당기거나, 밀치면 그 선 위의 기물들이 보드 끝 또는 더 이상 밀 수 없는 곳까지 함께 밀려납니다.';
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'idol') option[2] = '퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있고, 성기사는 대각선으로만 잡힙니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'fortify') option[2] = '룩이 1행 또는 8행에 있으면 같은 열의 첫 적을, a열 또는 h열에 있으면 같은 행의 첫 적을 제자리에서 공격합니다.';
