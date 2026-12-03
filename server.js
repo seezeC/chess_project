@@ -749,8 +749,9 @@ function bishopRayClear(board, fromX, fromY, toX, toY) {
 
 function queenSlideDestinations(board,qx,qy,targetX,targetY){
   if(!queenRayClear(board,qx,qy,targetX,targetY))return[];
-  const dx=targetX-qx,dy=targetY-qy,sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.max(Math.abs(dx),Math.abs(dy)),out=[];
-  for(let step=1;step<distance;step++){const x=qx+sx*step,y=qy+sy*step;if(board[y][x])break;out.push({x,y,slide:'pull'});}
+  const dx=targetX-qx,dy=targetY-qy,sx=Math.sign(dx),sy=Math.sign(dy),out=[];
+  const queen=board[qy]?.[qx],forward=queen?.color==='w'?-1:1;
+  for(const[ox,oy]of[[0,-1],[0,1],[-1,0],[1,0],[-1,forward],[1,forward]]){const x=qx+ox,y=qy+oy;if(inside(x,y)&&!(x===targetX&&y===targetY)&&!board[y][x])out.push({x,y,slide:'pull'});}
   const pushed=cloneBoard(board),piece=pushed[targetY]?.[targetX];
   if(roomPushTelekinesisToEnd(pushed,piece,sx,sy))out.push({x:piece.x,y:piece.y,slide:'push'});
   return out;
@@ -770,10 +771,12 @@ function roomPushTelekinesisToEnd(board,target,dx,dy){
   }
   return moved;
 }
-function applyRoomTelekinesis(board,targetX,targetY,toX,toY,slide){
+function applyRoomTelekinesis(board,qx,qy,targetX,targetY,toX,toY,slide){
   const target=board[targetY]?.[targetX];if(!target)return false;
   if(slide==='pull'){
-    if(board[toY]?.[toX])return false;
+    const queen=board[qy]?.[qx],forward=queen?.color==='w'?-1:1;
+    const allowed=[[0,-1],[0,1],[-1,0],[1,0],[-1,forward],[1,forward]].some(([ox,oy])=>qx+ox===toX&&qy+oy===toY);
+    if(!allowed||(targetX===toX&&targetY===toY)||board[toY]?.[toX])return false;
     board[targetY][targetX]=null;target.x=toX;target.y=toY;target.hasMoved=true;board[toY][toX]=target;return true;
   }
   const dx=Math.sign(toX-targetX),dy=Math.sign(toY-targetY);
@@ -810,7 +813,7 @@ function handleRoomAbility(peer, room, message) {
     if(!destination)return sendError(peer,'기물을 퀸 행마법 방향으로 당기거나 끝까지 밀쳐야 합니다.');
     const pathBoard=cloneBoard(board);pathBoard[toY][toX]=null;
     if(!roomSanctuaryPathClear(pathBoard,target.color,{fx:targetX,fy:targetY,tx:toX,ty:toY}))return sendError(peer,'성기사 성역에 갇힌 기물은 잡지 않고 밖으로 이동할 수 없습니다.');
-    if(!applyRoomTelekinesis(board,targetX,targetY,toX,toY,destination.slide))return sendError(peer,'뒤에 빈칸이 있어야 밀쳐낼 수 있습니다.');
+    if(!applyRoomTelekinesis(board,x,y,targetX,targetY,toX,toY,destination.slide))return sendError(peer,'당기기는 인접한 지정 칸으로, 밀치기는 가능한 끝 지점으로만 이동할 수 있습니다.');
     if(inCheck(board,peer.side))return sendError(peer,'능력 사용 후 내 킹이 공격받는 위치는 선택할 수 없습니다.');
   } else if (action === 'sniper') {
     if(unit.kind!=='b'||unit.ability!=='sniper'||unit.sniperUsedRound===room.round||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'저격수 능력을 사용할 수 없습니다.');
