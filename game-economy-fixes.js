@@ -57,7 +57,9 @@
     const bounty = Number(S.captureBountyGold) || 0;
     const compensation = Number(S.captureCompensationGold) || 0;
     if (!summary || (!bounty && !compensation)) return summary;
-    return summary + ' · 포획 +' + bounty + 'G · 피격 보상 +' + compensation + 'G';
+    const combined = Number(S.settlement?.playEarned) || 0;
+    const quality = combined - bounty - compensation;
+    return summary.replace('수 평가 ' + combined + 'G', '수 평가 ' + quality + 'G + 포획 ' + bounty + 'G + 피격 보상 ' + compensation + 'G');
   };
 
   function resetCaptureIncome() {
