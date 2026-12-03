@@ -823,6 +823,7 @@ function handleRoomAbility(peer, room, message) {
   const board = cloneBoard(game.board), unit = board[y][x], empressIdsBefore=new Set(board.flat().filter(piece=>piece?.kind==='q'&&piece.ability==='empress').map(piece=>piece.id));
   let decoyId = null;
   if (!unit || unit.color !== peer.side) return sendError(peer, '내 기물을 선택해 주세요.');
+  const captureCandidatesBefore = board.flat().filter(piece => piece && piece.color !== peer.side && piece.kind !== 'decoy' && !piece.ephemeral).map(piece => ({ id: piece.id, color: piece.color }));
   if (action === 'summon') {
     if (unit.kind !== 'k' || unit.ability !== 'schrodinger' || inCheck(board, peer.side)) return sendError(peer, '지금은 분신을 소환할 수 없습니다.');
     if (![targetX, targetY].every(Number.isInteger) || !inside(targetX, targetY) || Math.max(Math.abs(targetX - x), Math.abs(targetY - y)) !== 1) return sendError(peer, '분신은 킹 주변 한 칸에만 소환할 수 있습니다.');
@@ -866,7 +867,17 @@ function handleRoomAbility(peer, room, message) {
   game.side = opposite(peer.side); if(inCheck(game.board,game.side)&&legalMoves(game,game.side).length===0){game.side=peer.side;game.turnStartedAt=now;} game.stageMoves = (game.stageMoves || 0) + (peer.side === 'b' ? 1 : 0);
   for(const piece of game.board.flat())if(piece?.fusionProtected&&piece.color!==peer.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}
   const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1);
+  const remainingAbilityIds = new Set(game.board.flat().filter(Boolean).map(piece => piece.id));
+  const abilityCaptureRewards = { w: 0, b: 0 }, abilityCaptureCounts = { w: 0, b: 0 }, abilityLostCounts = { w: 0, b: 0 };
+  for (const victim of captureCandidatesBefore) {
+    if (remainingAbilityIds.has(victim.id)) continue;
+    abilityCaptureRewards[peer.side] += 1;
+    abilityCaptureRewards[victim.color] += 2;
+    abilityCaptureCounts[peer.side] += 1;
+    abilityLostCounts[victim.color] += 1;
+  }
   sendRoom(room, { type: 'ability', side: peer.side, action, x, y, targetX, targetY, toX, toY, decoyId, nextSide: game.side, clocks: { ...game.clocks } });
+  if (abilityCaptureCounts.w || abilityCaptureCounts.b) sendRoom(room, { type: 'capture-gold', rewards: abilityCaptureRewards, captures: abilityCaptureCounts, losses: abilityLostCounts });
   if(empressCaptured){finishRoomCampaign(room,peer.side,'황후 퀸이 잡혔습니다.');return;}
   if(traitWinner){finishRoomCampaign(room,traitWinner,'진정한 왕이 15턴을 생존했습니다.');return;}
   const ending = gameResult(game, room.round >= 4);
