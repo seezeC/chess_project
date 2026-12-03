@@ -279,7 +279,10 @@
       const cell = event.target.closest('.sq');
       if (!cell) return;
       const from = squareIndex(cell.getAttribute('aria-label')), piece = S.board?.[from.y]?.[from.x];
-      if (!piece || S.traitTool === 'erase' || S.traitPlacement || S.traitSandboxPlaying && piece.color !== S.side) return;
+      if (!piece || S.traitTool === 'erase' || S.traitSandboxPlaying && piece.color !== S.side) return;
+      // A board piece takes priority over the active placement preset. Dragging
+      // it switches the tool to move mode, matching the sandbox's occupied-square click behavior.
+      if (S.traitPlacement) { S.traitPlacement = null; S.traitTool = 'move'; }
       sandboxDrag = { pointerId: event.pointerId, from, pieceId: piece.id, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
     }, true);
     document.addEventListener('pointermove', event => {
