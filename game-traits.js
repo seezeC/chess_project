@@ -411,7 +411,7 @@ clickSquare=function(x,y){
       const {kind,color,ability,star,unitId}=S.traitPlacement;
       let piece=unitId?(color==='w'?S.white:S.black).find(candidate=>candidate.id===unitId):null;
       if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.captureCount=0;piece.madKnightActive=false;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
-      else{const maxHp=star===1?1:star===3&&kind==='k'&&ability==='zombie'?3:2;piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:maxHp,maxHp,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
+      else{const maxHp=star===3&&kind==='k'&&ability==='zombie'?2:1;piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:maxHp,maxHp,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
       S.board[y][x]=copyPiece(piece);S.selected=null;
       if(kind==='p'&&star===3&&ability==='revolution')traitTryRevolution(color);
       else if(kind==='p'&&star===2)traitTryRevolution(color);
@@ -603,7 +603,7 @@ function traitBuildSandbox(){
   S.statusText='';S.selected=null;S.legal=[];document.body.classList.remove('start-screen');document.body.classList.add('trait-lab');$('modalHost').innerHTML=`<section id="traitLabPanel" class="trait-lab-panel" role="region" aria-label="특성 자유 테스트"><div class="trait-lab-head"><strong>특성 자유 테스트</strong><button type="button" class="btn small ghost" id="traitLabExit">메뉴로</button></div><div class="trait-lab-controls"><label>기물<select id="traitKindSelect"><option value="p">폰</option><option value="n">나이트</option><option value="b">비숍</option><option value="r">룩</option><option value="q">퀸</option><option value="k">킹</option></select></label><label>특성<select id="traitAbilitySelect"></select></label><label>진영<select id="traitColorSelect"><option value="w">백</option><option value="b">흑</option></select></label><label>성급<select id="traitStarSelect"><option value="1">★1</option><option value="2">★2</option><option value="3" selected>★3</option></select></label><button class="btn" id="traitEraseMode">지우개</button><button class="btn warn" id="traitResetBoard">기물판 초기화</button><button class="btn" id="traitTurnButton">차례 넘기기</button><button class="btn primary" id="traitGameToggle">게임 시작</button></div><div id="traitLabBench" class="trait-lab-bench" aria-label="자유 테스트 기물"></div></section>`;
   $('board')?.closest('.board-panel')?.after($('traitLabPanel'));
   $('traitLabExit').onclick=()=>{$('traitLabPanel')?.remove();document.body.classList.remove('trait-lab');S=initialState();S.board=makeBoard();freshOffers();recordPosition();showStartMenu();render();};
-  $('traitEraseMode').onclick=()=>{if(S.traitTool==='erase')traitUpdateSandboxPlacement();else{S.traitTool='erase';S.traitPlacement=null;S.selected=null;S.legal=[];render();}};
+  $('traitEraseMode').onclick=()=>{if(S.traitTool==='erase'){traitUpdateSandboxPlacement();render();}else{S.traitTool='erase';S.traitPlacement=null;S.selected=null;S.legal=[];render();}};
   $('traitResetBoard').onclick=traitResetSandboxBoard;
   $('traitTurnButton').onclick=()=>{if(S.traitSandboxPlaying)return;S.side=S.side==='w'?'b':'w';S.traitSandboxExtraPieceId=null;S.selected=null;S.legal=[];render();};
   $('traitGameToggle').onclick=traitToggleSandboxGame;
@@ -619,7 +619,7 @@ function traitRefreshSandboxAbilities(){
 function traitUpdateSandboxPlacement(){
   if(S.mode!=='sandbox'||S.traitSandboxPlaying)return;
   S.traitTool='place';S.traitPlacement={kind:$('traitKindSelect')?.value||'p',color:$('traitColorSelect')?.value||'w',ability:$('traitAbilitySelect')?.value||null,star:Number($('traitStarSelect')?.value||3)};
-  const button=$('traitEraseMode');if(button)button.textContent='지우개';
+  const button=$('traitEraseMode');if(button){button.textContent='지우개';button.classList.toggle('active',S.traitTool==='erase');button.setAttribute('aria-pressed',String(S.traitTool==='erase'));}
 }
 function traitToggleSandboxGame(){
   if(S.mode!=='sandbox')return;
@@ -643,7 +643,7 @@ function traitRenderSandboxBench(){
   const pieces=[...S.white,...S.black].filter(piece=>piece.alive&&!piece.inField);
   host.replaceChildren();
   if(!pieces.length)return;
-  for(const piece of pieces){const button=document.createElement('button');button.type='button';button.className='trait-bench-chip';button.textContent=`${icon(piece.kind,piece.color)} ${NAME[piece.kind]} ★${piece.star}`;button.onclick=()=>{S.traitTool='place';S.traitPlacement={unitId:piece.id,kind:piece.kind,color:piece.color,ability:$('traitAbilitySelect')?.value||piece.ability,star:piece.star};};host.append(button);}
+  for(const piece of pieces){const button=document.createElement('button');button.type='button';button.className='trait-bench-chip';button.textContent=`${icon(piece.kind,piece.color)} ${NAME[piece.kind]} ★${piece.star}`;button.onclick=()=>{S.traitTool='place';S.traitPlacement={unitId:piece.id,kind:piece.kind,color:piece.color,ability:$('traitAbilitySelect')?.value||piece.ability,star:piece.star};const eraser=$('traitEraseMode');eraser?.classList.remove('active');eraser?.setAttribute('aria-pressed','false');};host.append(button);}
 }
 const traitStartMenuBeforeLab=showStartMenu;
 showStartMenu=function(...args){document.body.classList.remove('trait-lab');const result=traitStartMenuBeforeLab(...args);if(!$('traitLabStartButton')){const button=document.createElement('button');button.className='btn full';button.id='traitLabStartButton';button.textContent='특성 자유 테스트';button.onclick=traitBuildSandbox;$('glossaryModeButton')?.parentElement?.insertBefore(button,$('glossaryModeButton'));}return result;};
@@ -720,18 +720,17 @@ legalMoves=function(board,color,onlyId=null){
   moves=moves.filter(move=>{
     const source=board[move.fy][move.fx],target=board[move.ty][move.tx];
     if(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&source.color!==target.color)return false;
-    if(target?.kind==='r'&&target.ability==='paladin'&&source.color!==target.color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))return false;
     if(!riftSanctuaryPathClear(board,color,move))return false;
     return true;
   });
   if(riftProtectedKingSide(board,color)&&inCheck(board,color)){
     const pseudoMoves=pieces.filter(piece=>piece.color===color).flatMap(piece=>pseudo(board,piece.x,piece.y));
-    moves=pseudoMoves.filter(move=>{const target=board[move.ty][move.tx];return !(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&target.color!==color)&&!(target?.kind==='r'&&target.ability==='paladin'&&target.color!==color&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))&&riftSanctuaryPathClear(board,color,move);});
+    moves=pseudoMoves.filter(move=>{const target=board[move.ty][move.tx];return !(target?.kind==='q'&&target.ability==='goddess'&&target.goddessAwake&&target.color!==color)&&riftSanctuaryPathClear(board,color,move);});
   }
   return moves;
 };
 
-function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;board[y][x]=null;}
+function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.kind==='k'&&target.ability==='zombie'&&target.hp>1){target.hp--;return}board[y][x]=null;}
 function riftMagnetStrike(board,color){
   const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color);
   for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
@@ -1213,4 +1212,3 @@ botTurn=function(...args){
   if(wasBotTurn&&S.mode==='battle'&&S.side==='w'){for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color==='w'){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}writeBack(S.board);render();}
   return result;
 };
-
