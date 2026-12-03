@@ -19,7 +19,7 @@ const actionBuckets = new Map();
 const globalBuckets = new Map();
 const ipConnections = new Map();
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
-const staticFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/game.js', 'game.js'], ['/game-overrides.js', 'game-overrides.js'], ['/game-traits.js', 'game-traits.js'], ['/game-trait-fixes.js', 'game-trait-fixes.js']]);
+const staticFiles = new Map([['/', 'index.html'], ['/index.html', 'index.html'], ['/game.js', 'game.js'], ['/game-overrides.js', 'game-overrides.js'], ['/game-traits.js', 'game-traits.js'], ['/game-trait-fixes.js', 'game-trait-fixes.js'], ['/game-review-limits.js', 'game-review-limits.js'], ['/game-economy-fixes.js', 'game-economy-fixes.js']]);
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
