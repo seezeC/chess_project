@@ -7,7 +7,7 @@ for (const [id, name, description] of [
 ]) ABILITY_OPTIONS.p.push([id, name, description]);
 for (const [id, name, description] of [
   ['windmill','풍차','비숍과 룩의 행마법을 한 번씩 번갈아 사용합니다.'],
-  ['sniper','저격수','라운드마다 한 번, 체스판의 킹을 제외한 적 기물 하나를 목숨 수와 관계없이 제거합니다.'],
+  ['sniper','저격수','라운드마다 한 번, 체스판의 킹을 제외한 적 기물 하나를 제거합니다.'],
   ['wizard','마법사','비숍의 시야에 있는 기물을 골라 비숍의 시야 내 빈칸으로 보냅니다. 비숍은 움직이지 않고 턴을 넘깁니다.'],
   ['fusion','퓨전','퓨전 비숍 둘이 필드에 함께 올라오면 하나로 합쳐집니다. 남은 비숍은 대각선 비숍 이동과 킹의 한 칸 이동 범위를 함께 사용합니다.'],
 ]) ABILITY_OPTIONS.b.push([id, name, description]);
@@ -25,7 +25,7 @@ for (const [id, name, description] of [
 ]) ABILITY_OPTIONS.r.push([id, name, description]);
 for (const [id, name, description] of [
   ['horse','승마','퀸 이동과 나이트 이동을 번갈아 사용합니다.'],
-  ['idol','아이돌','퀸은 최대 2칸 이동합니다. 주변 한 칸의 아군은 아이돌 수 뒤에 각자 한 번씩 더 움직입니다.'],
+  ['idol','아이돌','퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역의 기물을 움직이면 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 먼저 움직인 기물은 추가 행동 대상이 아니며, 영역 밖 기물은 움직일 수 없습니다.'],
   ['empress','황후','황후 퀸이 살아 있는 동안 킹이 직접 잡혀도 게임은 계속됩니다. 황후 퀸이 잡히면 게임이 끝납니다.'],
   ['goddess','여신','처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.'],
 ]) ABILITY_OPTIONS.q.push([id, name, description]);
@@ -137,7 +137,7 @@ applyMove = function(board, move) {
     const rider=copyPiece(carrier.rider);carrier.rider=null;carrier.hasMoved=true;rider.x=move.tx;rider.y=move.ty;rider.hasMoved=true;next[move.ty][move.tx]=rider;return next;
   }
   const mover=board?.[move.fy]?.[move.fx],target=move.ep?board?.[move.fy]?.[move.tx]:board?.[move.ty]?.[move.tx];
-  const realCapture=!!target&&(target.hp||1)<=1&&!target.isRoyal;
+  const realCapture=!!target&&!target.isRoyal;
   const wasMadActive=!!mover?.madKnightActive;
   let next=traitApplyBefore(board,move);
   const moved=next.flat().find(item=>item?.id===mover?.id);
@@ -152,8 +152,7 @@ applyMove = function(board, move) {
   if(moved&&moved.kind==='p'&&moved.ability==='bulldozer'){
     const toY=moved.y+(moved.color==='w'?1:-1),ahead=next[toY]?.[moved.x];
     if(inside(moved.x,toY)&&(!ahead||ahead.color!==moved.color&&!(ahead.kind==='q'&&ahead.ability==='goddess'&&ahead.goddessAwake))){
-      if(ahead&&ahead.hp>1)ahead.hp--;
-      else{next[moved.y][moved.x]=null;moved.y=toY;if(ahead)next[toY][moved.x]=null;next[toY][moved.x]=moved;next.ep=null;}
+      next[moved.y][moved.x]=null;moved.y=toY;if(ahead)next[toY][moved.x]=null;next[toY][moved.x]=moved;next.ep=null;
     }
   }
   if(moved&&moved.kind==='p'&&moved.ability==='vanguard'&&moved.x===move.tx&&moved.y===move.ty){
@@ -193,7 +192,7 @@ function traitRoomExtra(mover,board,captured,realCapture,from,to) {
 const traitApplyLiveBefore = applyLiveMove;
 applyLiveMove = function(move) {
   const before=S.board,mover=before?.[move.fy]?.[move.fx],target=move.ep?before?.[move.fy]?.[move.tx]:before?.[move.ty]?.[move.tx];
-  const realCapture=!!target&&(target.hp||1)<=1&&!target.isRoyal;
+  const realCapture=!!target&&!target.isRoyal;
   const wasMadActive=!!mover?.madKnightActive;
   const result=traitApplyLiveBefore(move);
   const moved=S.board.flat().find(piece=>piece?.id===result.pieceId);
@@ -421,7 +420,7 @@ clickSquare=function(x,y){
     }
     if(S.selected){
       const moves=S.legal.filter(move=>move.tx===x&&move.ty===y);
-      if(moves.length){const move=moves[0],piece=S.board[move.fy][move.fx],target=move.ep?S.board[move.fy][move.tx]:S.board[move.ty][move.tx],realCapture=!!target&&(target.hp||1)<=1&&!target.isRoyal,wasBonus=S.traitSandboxExtraPieceId===piece.id;S.board=applyMove(S.board,move);writeBack(S.board);const extra=!wasBonus&&traitRoomExtra(piece,S.board,target,realCapture,{x:move.fx,y:move.fy},{x:move.tx,y:move.ty});S.traitSandboxExtraPieceId=null;if(extra){const moved=S.board.flat().find(unit=>unit?.id===piece.id);S.side=piece.color;S.traitSandboxExtraPieceId=piece.id;S.selected=moved;S.legal=legalMoves(S.board,piece.color,piece.id);S.statusText='특성 발동 · 한 번 더 움직이세요.';}else{S.side=piece.color==='w'?'b':'w';S.selected=null;S.legal=[];}render();return;}
+      if(moves.length){const move=moves[0],piece=S.board[move.fy][move.fx],target=move.ep?S.board[move.fy][move.tx]:S.board[move.ty][move.tx],realCapture=!!target&&!target.isRoyal,wasBonus=S.traitSandboxExtraPieceId===piece.id;S.board=applyMove(S.board,move);writeBack(S.board);const extra=!wasBonus&&traitRoomExtra(piece,S.board,target,realCapture,{x:move.fx,y:move.fy},{x:move.tx,y:move.ty});S.traitSandboxExtraPieceId=null;if(extra){const moved=S.board.flat().find(unit=>unit?.id===piece.id);S.side=piece.color;S.traitSandboxExtraPieceId=piece.id;S.selected=moved;S.legal=legalMoves(S.board,piece.color,piece.id);S.statusText='특성 발동 · 한 번 더 움직이세요.';}else{S.side=piece.color==='w'?'b':'w';S.selected=null;S.legal=[];}render();return;}
       if(target?.color===S.selected.color){S.selected=target;S.legal=legalMoves(S.board,target.color).filter(move=>move.fx===x&&move.fy===y);render();return;}
       S.selected=null;S.legal=[];render();return;
     }
@@ -437,7 +436,7 @@ applyRoomMove=function(move,side,send,serverExtra=null){
   if(S.side!==side)return;
   const legal=legalMoves(S.board,side),m=legal.find(candidate=>candidate.fx===move.fx&&candidate.fy===move.fy&&candidate.tx===move.tx&&candidate.ty===move.ty);
   if(!m){toast('상대 수와 보드가 맞지 않습니다.');return;}
-  const mover=S.board[m.fy][m.fx],target=m.ep?S.board[m.fy][m.tx]:S.board[m.ty][m.tx],realCapture=!!target&&(target.hp||1)<=1&&!target.isRoyal;
+  const mover=S.board[m.fy][m.fx],target=m.ep?S.board[m.fy][m.tx]:S.board[m.ty][m.tx],realCapture=!!target&&!target.isRoyal;
   const analysis=classifyRoomMove(m,side),wasExtra=!!S.pendingExtra,result=applyLiveMove(m),queue=Array.isArray(serverExtra)?serverExtra:(S._riftIdolQueue||[]),extra=Array.isArray(serverExtra)?serverExtra.length>0:serverExtra===null?!!S._riftTraitExtraMove||queue.length>0:!!serverExtra;
   S._riftTraitExtraMove=false;
   addLog(result.label,side,analysis.quality,analysis.kind==='bad',staticEval(S.board),analysis.regret);
@@ -689,7 +688,6 @@ pseudo=function(board,x,y){
     moves.push(...riftBasePseudoAfterCurrentTraits(proxy,x,y).map(move=>({...move,fx:x,fy:y,growthMove:true})));
   }
   if(piece.kind==='r'&&piece.ability==='mace')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=3);
-  if(piece.kind==='q'&&piece.ability==='idol')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=2);
   if(piece.kind==='q'&&piece.ability==='goddess')moves=moves.filter(move=>Math.max(Math.abs(move.tx-x),Math.abs(move.ty-y))<=3);
   if(piece.kind==='k'&&piece.ability==='general'&&!inCheck(board,piece.color)){
     const homeY=piece.color==='w'?0:7;
@@ -733,7 +731,7 @@ legalMoves=function(board,color,onlyId=null){
   return moves;
 };
 
-function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
+function riftStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;board[y][x]=null;}
 function riftMagnetStrike(board,color){
   const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color);
   for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){
@@ -768,7 +766,7 @@ function riftEndTurn(board,color){
   let trueKingWins=false;
   for(const piece of board.flat().filter(unit=>unit?.color===color)){
     if(piece.kind==='q'&&piece.ability==='goddess'){
-      piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10){piece.goddessAwake=true;piece.maxHp=2000;piece.hp=2000;}
+      piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10)piece.goddessAwake=true;
     }
     if(piece.kind==='k'&&piece.ability==='true-king'){piece.trueKingTurns=(piece.trueKingTurns||0)+1;if(piece.trueKingTurns>=15)trueKingWins=true;}
     if(piece.kind==='r'&&piece.ability==='gate'&&(piece.x===0||piece.x===7)&&(piece.y===0||piece.y===7)){
@@ -1079,7 +1077,7 @@ render=function(...args){
 /* Trait glossary wording for the newly clarified mechanics. */
 for(const[kind,updates]of Object.entries({
   r:{cannon:'같은 행·열에서 포가 아닌 기물 하나를 반드시 넘어야 합니다. 넘은 뒤에는 다음 기물 전까지 여러 칸 이동하거나 적을 잡을 수 있습니다. 넘을 기물이 없거나 다른 포를 넘기려 하면 움직일 수 없습니다.',paladin:'성역에 있는 적 기물은 나이트를 제외하면 들어오거나 통과할 수 없습니다. 갇힌 적은 기물을 잡거나 성기사가 이동해 성역이 사라져야 나갈 수 있습니다. 성기사는 대각선 공격으로만 잡힙니다.'},
-  q:{abduct:'퀸 행마선의 적 기물을 같은 선의 빈칸으로 끌어오거나 밀어냅니다. 퀸은 움직이지 않습니다.',goddess:'처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 생존하면 목숨이 2,000개가 되고, 잡히지 않으며 목숨 표시는 숨겨집니다.',idol:'퀸은 최대 2칸 이동합니다. 이동 뒤 주변 8칸 안의 아군은 각각 한 번씩 추가로 움직일 수 있습니다. 추가 이동을 끝내는 버튼으로 남은 이동을 건너뛸 수 있습니다.'},
+  q:{abduct:'행마법에 해당되는 기물을 밀쳐서 염동력자의 행마법에 걸리는 뒤에 있는 기물을 그 방향으로 같이 밀려나게 하거나, 퀸 바로 앞 칸으로 자동으로 당겨옵니다.',goddess:'처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 생존하면 누구에게도 잡히지 않습니다.',idol:'퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.'},
   b:{fusion:'게임 시작 후 두 퓨전 비숍이 한 칸 이내로 가까워지면 연결됩니다. 연결된 동안 하나를 움직이면 다른 비숍도 같은 방향과 거리만큼 함께 움직입니다. 따라 움직인 비숍은 상대의 다음 차례가 끝날 때까지 공격받지 않습니다.'}
 }))for(const option of ABILITY_OPTIONS[kind]||[])if(updates[option[0]])option[2]=updates[option[0]];
 const riftRequestedFinalRoomMessage=handleRoomMessage;
@@ -1215,3 +1213,4 @@ botTurn=function(...args){
   if(wasBotTurn&&S.mode==='battle'&&S.side==='w'){for(const piece of S.board.flat())if(piece?.fusionProtected&&piece.color==='w'){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}writeBack(S.board);render();}
   return result;
 };
+

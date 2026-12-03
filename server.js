@@ -172,7 +172,14 @@ squareAttacked=function(board,x,y,byColor){
 
 function inCheck(board, color) {
   const king = findKing(board, color);
-  if (king && (board[king.y][king.x]?.hp || 1) > 1) return false;
+  if (king && board[king.y][king.x]?.ability === 'zombie') {
+    const kingOnlyThreats = cloneBoard(board), enemy = opposite(color);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const piece = kingOnlyThreats[y][x];
+      if (piece?.color === enemy && !(piece.kind === 'k' && piece.isRoyal)) kingOnlyThreats[y][x] = null;
+    }
+    return squareAttacked(kingOnlyThreats, king.x, king.y, enemy);
+  }
   return !!king && squareAttacked(board, king.x, king.y, opposite(color));
 }
 
@@ -182,6 +189,7 @@ function pseudoMoves(state, color) {
     if (!inside(tx, ty)) return;
     const target = board[ty][tx];
     if (target?.color === color) return;
+    if (target?.kind === 'k' && target.ability === 'zombie' && !(piece.kind === 'k' && piece.isRoyal)) return;
     if (target?.kind === 'q' && target.ability === 'goddess' && target.goddessAwake) return;
     if (target?.fusionProtected) return;
     if (target?.ability === 'assassin' && !piece.isRoyal) return;
@@ -305,7 +313,7 @@ function pseudoMoves(state, color) {
   return moves.filter(move=>!(board[move.fy]?.[move.fx]?.kind==='q'&&board[move.fy][move.fx]?.ability==='idol'&&board[move.ty]?.[move.tx]&&board[move.ty][move.tx].color!==color));
 }
 
-function roomStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;if(target.hp>1)target.hp--;else board[y][x]=null;}
+function roomStrike(board,x,y,color){const target=board[y]?.[x];if(!target||target.color===color||target.fusionProtected||target.isRoyal||target.kind==='r'&&target.ability==='paladin'||target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake)return;board[y][x]=null;}
 function roomMagnetStrike(board,color){
   const rooks=board.flat().filter(piece=>piece?.kind==='r'&&piece.ability==='magnet'&&piece.color===color),pairs=[],active=new Map(rooks.map(piece=>[piece.id,new Set()]));
   for(let i=0;i<rooks.length;i++)for(let j=i+1;j<rooks.length;j++){const a=rooks[i],b=rooks[j];if(a.x!==b.x&&a.y!==b.y)continue;pairs.push([a,b]);active.get(a.id).add(b.id);active.get(b.id).add(a.id);}
@@ -340,18 +348,12 @@ function applyChessMove(state, move) {
     return { board, ep: null, capture: false, pawnMove: false };
   }
   if (move.fortify) {
-    if (target?.hp > 1) target.hp--; else board[move.ty][move.tx] = null;
+    board[move.ty][move.tx] = null;
     piece.hasMoved = true;
     return { board, ep: null, capture: true, pawnMove: false };
   }
   const capturedPiece = move.ep ? board[move.fy][move.tx] : target;
-  const realCapture=!!capturedPiece&&(capturedPiece.hp||1)<=1&&!capturedPiece.isRoyal;
-  if (capturedPiece?.hp > 1) {
-    capturedPiece.hp--;
-    piece.hasMoved = true;
-    roomUpdateMovedPiece(board,piece,move);
-    return { board, ep: null, capture: true, pawnMove };
-  }
+  const realCapture=!!capturedPiece&&!capturedPiece.isRoyal;
   let ep = null;
   if (capturedPiece?.kind === 'decoy') {
     const king = board.flat().find(candidate => candidate?.color === capturedPiece.color && candidate.kind === 'k' && candidate.isRoyal);
@@ -376,8 +378,7 @@ function applyChessMove(state, move) {
   if(piece.kind==='p'&&piece.ability==='bulldozer'){
     const y=piece.y+(piece.color==='w'?1:-1),ahead=board[y]?.[piece.x];
     if(inside(piece.x,y)&&(!ahead||ahead.color!==piece.color&&!(ahead.kind==='q'&&ahead.ability==='goddess'&&ahead.goddessAwake))){
-      if(ahead&&(ahead.hp||1)>1)ahead.hp--;
-      else{board[piece.y][piece.x]=null;if(ahead)board[y][piece.x]=null;piece.y=y;board[y][piece.x]=piece;bulldozerAdvanced=true;}
+      board[piece.y][piece.x]=null;if(ahead)board[y][piece.x]=null;piece.y=y;board[y][piece.x]=piece;bulldozerAdvanced=true;
     }
   }
   if(piece.kind==='p'&&piece.ability==='vanguard'){
@@ -551,10 +552,10 @@ function validateRoomPrep(raw, room, side) {
     const captureCount=Number.isInteger(unit.captureCount)&&unit.captureCount>=0&&unit.captureCount<=64?unit.captureCount:0;
     const windmillStep=Number.isInteger(unit.windmillStep)&&unit.windmillStep>=0&&unit.windmillStep<=64?unit.windmillStep:0;
     const sniperUsedRound=Number.isInteger(unit.sniperUsedRound)&&unit.sniperUsedRound>=1&&unit.sniperUsedRound<=4?unit.sniperUsedRound:0;
-    const saved={ id, kind, star, hp, maxHp, ability: ability || null, isRoyal, isCore, inField:unit.mounted===true?false:inField, x, y, hasMoved: false, alive: true, immobilized: 0, captureCount, windmillStep, windmillLastAxis:prior.windmillLastAxis==='diagonal'?'diagonal':'orthogonal', sniperUsedRound, madKnightActive:unit.madKnightActive===true||captureCount>=3&&ability==='mad-knight', fusionActive:previousFusionIds.has(id), ephemeral:unit.ephemeral===true, revolutionSpawned:generatedPawn, summonedByGate:prior.summonedByGate===true, maceMoves:prior.maceMoves||0, horseStep:prior.horseStep||0, goddessTurns:prior.goddessTurns||0, goddessAwake:prior.goddessAwake===true, gateTurnCount:prior.gateTurnCount||0, magnetUsed:false, magnetLinks:[], trueKingTurns:prior.trueKingTurns||0, growthMoves:Array.isArray(prior.growthMoves)?prior.growthMoves.filter(kind=>Object.hasOwn(ROOM_KIND_COST,kind)&&kind!=='k'):[], growthSize:prior.growthSize||0 };
+    const saved={ id, kind, star, hp:1, maxHp:1, ability: ability || null, isRoyal, isCore, inField:unit.mounted===true?false:inField, x, y, hasMoved: false, alive: true, immobilized: 0, captureCount, windmillStep, windmillLastAxis:prior.windmillLastAxis==='diagonal'?'diagonal':'orthogonal', sniperUsedRound, madKnightActive:unit.madKnightActive===true||captureCount>=3&&ability==='mad-knight', fusionActive:previousFusionIds.has(id), ephemeral:unit.ephemeral===true, revolutionSpawned:generatedPawn, summonedByGate:prior.summonedByGate===true, maceMoves:prior.maceMoves||0, horseStep:prior.horseStep||0, goddessTurns:prior.goddessTurns||0, goddessAwake:prior.goddessAwake===true, gateTurnCount:prior.gateTurnCount||0, magnetUsed:false, magnetLinks:[], trueKingTurns:prior.trueKingTurns||0, growthMoves:Array.isArray(prior.growthMoves)?prior.growthMoves.filter(kind=>Object.hasOwn(ROOM_KIND_COST,kind)&&kind!=='k'):[], growthSize:prior.growthSize||0 };
     if(unit.rider&&typeof unit.rider==='object'&&!Array.isArray(unit.rider)){
       const rider=unit.rider;if(typeof rider.id!=='string'||!/^[A-Za-z0-9_-]{1,48}$/.test(rider.id)||!Object.hasOwn(ROOM_KIND_COST,rider.kind)||rider.kind==='k'||rider.isRoyal||rider.rider||rider.color&&rider.color!==(id.startsWith('w_')?'w':'b')||!Number.isInteger(rider.star)||rider.star<1||rider.star>3||!Number.isInteger(rider.hp)||rider.hp<1||rider.hp>3||!Number.isInteger(rider.maxHp)||rider.maxHp<rider.hp||rider.maxHp>3||(rider.star===3&&(!rider.ability||!ROOM_ABILITIES[rider.kind].includes(rider.ability)))||(rider.ability&&(rider.star!==3||!ROOM_ABILITIES[rider.kind].includes(rider.ability))))return null;
-      saved.rider={id:rider.id,kind:rider.kind,color:id.startsWith('w_')?'w':'b',star:Number.isInteger(rider.star)&&rider.star>=1&&rider.star<=3?rider.star:1,hp:Number.isInteger(rider.hp)&&rider.hp>=1&&rider.hp<=3?rider.hp:1,maxHp:Number.isInteger(rider.maxHp)&&rider.maxHp>=1&&rider.maxHp<=3?rider.maxHp:1,ability:typeof rider.ability==='string'?rider.ability:null,isRoyal:false,hasMoved:true,captureCount:Number.isInteger(rider.captureCount)?Math.max(0,Math.min(64,rider.captureCount)):0};
+      saved.rider={id:rider.id,kind:rider.kind,color:id.startsWith('w_')?'w':'b',star:Number.isInteger(rider.star)&&rider.star>=1&&rider.star<=3?rider.star:1,hp:1,maxHp:1,ability:typeof rider.ability==='string'?rider.ability:null,isRoyal:false,hasMoved:true,captureCount:Number.isInteger(rider.captureCount)?Math.max(0,Math.min(64,rider.captureCount)):0};
     }
     units.push(saved);
   }
@@ -569,11 +570,18 @@ function validateRoomPrep(raw, room, side) {
 function finishRoomStage(room, outcome, reason) {
   if (!room.game || room.game.finished) return;
   room.drawOffer = null;
+  const survivorBonus = Object.fromEntries(['w','b'].map(color => {
+    const count = room.game.board.flat().reduce((sum, piece) => {
+      if (!piece || piece.color !== color || piece.star !== 2 || piece.kind === 'decoy' || piece.ephemeral) return sum;
+      return sum + 1 + (piece.rider?.star === 2 ? 1 : 0);
+    }, 0);
+    return [color, Math.min(3, count)];
+  }));
   for(const row of room.game.board)for(let x=0;x<8;x++)if(row[x]?.ephemeral)row[x]=null;
   room.game.finished = true;room.started = false;room.lastActivity = Date.now();
   if (room.round < 4) {
     room.phase = 'prep';room.ready = { w: false, b: false };room.preps = {};
-    sendRoom(room, { type: 'round-end', round: room.round, outcome, reason, clocks: { ...room.game.clocks } });
+    sendRoom(room, { type: 'round-end', round: room.round, outcome, reason, survivorBonus, clocks: { ...room.game.clocks } });
   } else {
     room.phase = 'finished';
     sendRoom(room, { type: 'end', outcome, reason, clocks: { ...room.game.clocks } });
@@ -590,7 +598,7 @@ function finishRoomCampaign(room, outcome, reason) {
 function roomEndSideTurn(game,color){
   let trueKingWins=false;
   for(const piece of game.board.flat().filter(unit=>unit?.color===color)){
-    if(piece.kind==='q'&&piece.ability==='goddess'){piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10){piece.goddessAwake=true;piece.maxHp=2000;piece.hp=2000;}}
+    if(piece.kind==='q'&&piece.ability==='goddess'){piece.goddessTurns=(piece.goddessTurns||0)+1;if(piece.goddessTurns>=10)piece.goddessAwake=true;}
     if(piece.kind==='k'&&piece.ability==='true-king'){piece.trueKingTurns=(piece.trueKingTurns||0)+1;if(piece.trueKingTurns>=15)trueKingWins=true;}
     if(piece.kind==='r'&&piece.ability==='gate'&&(piece.x===0||piece.x===7)&&(piece.y===0||piece.y===7)){
       piece.gateTurnCount=(piece.gateTurnCount||0)+1;
@@ -659,8 +667,7 @@ function applyPawnAfterMove(game, original, move, round) {
   if(piece.ability==='bulldozer'){
     const y=piece.y+(piece.color==='w'?1:-1),target=game.board[y]?.[piece.x];
     if(inside(piece.x,y)&&(!target||target.color!==piece.color&&!(target.kind==='q'&&target.ability==='goddess'&&target.goddessAwake))){
-      if(target&&(target.hp||1)>1)target.hp--;
-      else{game.board[piece.y][piece.x]=null;if(target)game.board[y][piece.x]=null;piece.y=y;game.board[y][piece.x]=piece;}
+      game.board[piece.y][piece.x]=null;if(target)game.board[y][piece.x]=null;piece.y=y;game.board[y][piece.x]=piece;
     }
   }
 }
@@ -688,7 +695,7 @@ function handleMove(peer, room, rawMove) {
   if (game.clocks[game.side] <= 0) return finishRoomOnTimeout(room, game.side);
   const captured = move.ep ? game.board[fy][tx] : game.board[ty][tx]; if(captured?.isRoyal&&captured.ability==='democracy'){room.democracyActive ||= {w:false,b:false};room.democracyActive[captured.color]=true;game.democracyActive ||= {w:false,b:false};game.democracyActive[captured.color]=true;}
   const empressIdsBefore=new Set(game.board.flat().filter(piece=>piece?.kind==='q'&&piece.ability==='empress').map(piece=>piece.id));
-  const actualCapture = !!captured && captured.color!==peer.side && !captured.isRoyal && (captured.hp || 1) <= 1;
+  const actualCapture = !!captured && captured.color!==peer.side && !captured.isRoyal;
   const wasExtra = !!pendingExtra,moverId = movingPiece.id;
   const result = applyChessMove(game, move);
   game.board = result.board;game.ep = result.ep;game.halfmoveClock = result.pawnMove || result.capture ? 0 : game.halfmoveClock + 1;game.turnStartedAt = now;room.lastActivity = Date.now();
@@ -750,8 +757,8 @@ function bishopRayClear(board, fromX, fromY, toX, toY) {
 function queenSlideDestinations(board,qx,qy,targetX,targetY){
   if(!queenRayClear(board,qx,qy,targetX,targetY))return[];
   const dx=targetX-qx,dy=targetY-qy,sx=Math.sign(dx),sy=Math.sign(dy),out=[];
-  const queen=board[qy]?.[qx],forward=queen?.color==='w'?-1:1;
-  for(const[ox,oy]of[[0,-1],[0,1],[-1,0],[1,0],[-1,forward],[1,forward]]){const x=qx+ox,y=qy+oy;if(inside(x,y)&&!(x===targetX&&y===targetY)&&!board[y][x])out.push({x,y,slide:'pull'});}
+  const pullX=qx+sx,pullY=qy+sy;
+  if(inside(pullX,pullY)&&!board[pullY][pullX])out.push({x:pullX,y:pullY,slide:'pull'});
   const pushed=cloneBoard(board),piece=pushed[targetY]?.[targetX];
   if(roomPushTelekinesisToEnd(pushed,piece,sx,sy))out.push({x:piece.x,y:piece.y,slide:'push'});
   return out;
@@ -774,9 +781,8 @@ function roomPushTelekinesisToEnd(board,target,dx,dy){
 function applyRoomTelekinesis(board,qx,qy,targetX,targetY,toX,toY,slide){
   const target=board[targetY]?.[targetX];if(!target)return false;
   if(slide==='pull'){
-    const queen=board[qy]?.[qx],forward=queen?.color==='w'?-1:1;
-    const allowed=[[0,-1],[0,1],[-1,0],[1,0],[-1,forward],[1,forward]].some(([ox,oy])=>qx+ox===toX&&qy+oy===toY);
-    if(!allowed||(targetX===toX&&targetY===toY)||board[toY]?.[toX])return false;
+    const dx=Math.sign(targetX-qx),dy=Math.sign(targetY-qy);
+    if((!dx&&!dy)||(dx&&dy&&Math.abs(targetX-qx)!==Math.abs(targetY-qy))||toX!==qx+dx||toY!==qy+dy||board[toY]?.[toX])return false;
     board[targetY][targetX]=null;target.x=toX;target.y=toY;target.hasMoved=true;board[toY][toX]=target;return true;
   }
   const dx=Math.sign(toX-targetX),dy=Math.sign(toY-targetY);
@@ -813,7 +819,7 @@ function handleRoomAbility(peer, room, message) {
     if(!destination)return sendError(peer,'기물을 퀸 행마법 방향으로 당기거나 끝까지 밀쳐야 합니다.');
     const pathBoard=cloneBoard(board);pathBoard[toY][toX]=null;
     if(!roomSanctuaryPathClear(pathBoard,target.color,{fx:targetX,fy:targetY,tx:toX,ty:toY}))return sendError(peer,'성기사 성역에 갇힌 기물은 잡지 않고 밖으로 이동할 수 없습니다.');
-    if(!applyRoomTelekinesis(board,x,y,targetX,targetY,toX,toY,destination.slide))return sendError(peer,'당기기는 인접한 지정 칸으로, 밀치기는 가능한 끝 지점으로만 이동할 수 있습니다.');
+    if(!applyRoomTelekinesis(board,x,y,targetX,targetY,toX,toY,destination.slide))return sendError(peer,'당기기는 자동 지정 칸으로, 밀치기는 가능한 끝 지점으로만 이동할 수 있습니다.');
     if(inCheck(board,peer.side))return sendError(peer,'능력 사용 후 내 킹이 공격받는 위치는 선택할 수 없습니다.');
   } else if (action === 'sniper') {
     if(unit.kind!=='b'||unit.ability!=='sniper'||unit.sniperUsedRound===room.round||![targetX,targetY].every(Number.isInteger)||!inside(targetX,targetY))return sendError(peer,'저격수 능력을 사용할 수 없습니다.');

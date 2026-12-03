@@ -202,7 +202,7 @@ buyLevel = function (...args) {
 function riftPrepPayload() {
   const units = S.white.filter(piece => piece.alive).map(piece => ({
     id: `${S.playerColor}_${String(piece.id).replace(/^(?:[wb]_)+/, '')}`,
-    kind: piece.kind,star: piece.star,hp: piece.hp,maxHp: piece.maxHp,ability: piece.ability || null,
+    kind: piece.kind,star: piece.star,hp: 1,maxHp: 1,ability: piece.ability || null,
     isRoyal: !!piece.isRoyal,isCore: !!piece.isCore,inField: !!piece.inField,
     x: piece.inField ? piece.x : 0,y: piece.inField ? piece.y : 0
   }));
@@ -232,8 +232,9 @@ function riftPrepareRoomRound(message) {
   const playEarned = riftRoomRoundEarned;
   const streakBonus = Math.floor(riftRoomGoodStreak / 2);
   const interest = Math.min(5, Math.floor(S.gold / 10));
-  const total = Math.max(0,base + playEarned + resultBonus + streakBonus) + interest;
-  S.gold += total;S.settlement = { base,playEarned,resultBonus,streakBonus,interest,total };
+  const survivorBonus = Math.min(3, Math.max(0, Number(message.survivorBonus?.[S.playerColor]) || 0));
+  const total = Math.max(0,base + playEarned + resultBonus + streakBonus + survivorBonus) + interest;
+  S.gold += total;S.settlement = { base,playEarned,resultBonus,streakBonus,survivorBonus,interest,total };
   riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
   S.finish = { outcome: draw ? 'draw' : win ? 'win' : 'loss',reason: message.reason || '라운드 종료' };
   S.roundEarned = 0;S.stageMoves = 0;S.mode = 'roomPrep';riftRoomMaintenance = true;
@@ -250,7 +251,7 @@ function riftDecodeRoomArmy(raw, color) {
   return (raw?.units || []).map(saved => {
     const x = saved.x,y = color === 'w' ? saved.y : 7 - saved.y;
     return unit(saved.id,color,saved.kind,x,y,{
-      star: saved.star,hp: saved.hp,maxHp: saved.maxHp,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
+      star: saved.star,hp: 1,maxHp: 1,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
       inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y },captureCount:saved.captureCount||0,
       windmillStep:saved.windmillStep||0,sniperUsedRound:saved.sniperUsedRound||0,madKnightActive:!!saved.madKnightActive,
       fusionActive:!!saved.fusionActive,ephemeral:!!saved.ephemeral,revolutionSpawned:!!saved.revolutionSpawned,
@@ -1111,7 +1112,7 @@ function closeGlossary() {
 }
 
 const RIFT_TUTORIAL_STEPS = [
-  { selector:'#board', label:'기본 규칙', title:'체스판에서 대국해요', text:'기물은 체스의 기본 행마법으로 움직입니다. 상대 킹이 체크메이트가 되어도 계속 진행되며 킹을 직접 잡아야 승리합니다. 기물은 잡히면 사라지고, 성급이 오른 기물은 목숨이 더 많습니다.' },
+  { selector:'#board', label:'기본 규칙', title:'체스판에서 대국해요', text:'기물은 체스의 기본 행마법으로 움직입니다. 상대 킹이 체크메이트가 되어도 계속 진행되며 킹을 직접 잡아야 승리합니다. 기물은 한 번 잡히면 사라지고, 살아남은 2성 기물은 정산 골드를 줍니다.' },
   { selector:'#phasePill', label:'라운드 흐름', title:'네 단계로 이어집니다', text:'Opening은 8수, Mid는 14수, Last는 20수를 두면 정비로 넘어갑니다. End는 승부가 날 때까지 진행해요. 대국은 최대 5분, 정비는 최대 2분입니다.' },
   { selector:'.economy', label:'레벨과 골드', title:'레벨로 더 큰 군대를 꾸려요', text:'레벨이 오르면 필드 코스트 한도와 정비 때 둘 수 있는 선행 수가 늘어요. 기물 비용이 한도를 넘으면 배치할 수 없습니다. 남은 골드는 10골드마다 이자 1골드, 최대 5골드를 받아요.' },
   { selector:'#offers', label:'상점', title:'필요한 기물을 영입해요', text:'상점은 네 칸입니다. 기물을 사면 그 칸은 비고, 리롤하거나 다음 정비가 시작될 때 새로 채워집니다. 구매한 기물은 대기석에 들어옵니다.' },
@@ -1255,3 +1256,4 @@ render=function(...args){
 };
 freshOffers();
 render();
+
