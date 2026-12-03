@@ -526,7 +526,7 @@ function validateRoomPrep(raw, room, side) {
   if(revolutionJustActivated&&(spawned3.length!==15||spawned2.length!==0||raw.units.some(unit=>unit?.kind!=='k'&&!(unit?.revolutionSpawned===true&&unit?.kind==='p'&&unit?.star===3))))return null;
   const maxCost = ROOM_FIELD_CAP_BY_LEVEL[raw.level];
   const previousFusionIds=new Set(previousPieces.filter(piece=>piece.kind==='b'&&piece.ability==='fusion'&&piece.fusionActive).map(piece=>piece.id));
-  let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), pawnFiles = new Set(), units = [];
+  let cost = 0, kings = 0, fieldKings = 0;const ids = new Set(), squares = new Set(), pawnFiles = new Set(), fieldCounts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 }, units = [];
   for (const unit of raw.units) {
     if (!unit || typeof unit !== 'object' || Array.isArray(unit)) return null;
     const { id, kind, star, hp, maxHp, ability, isRoyal, isCore, inField, x, y } = unit;
@@ -551,6 +551,9 @@ function validateRoomPrep(raw, room, side) {
       const square = `${x},${y}`;
       if (squares.has(square)) return null;
       squares.add(square);
+      // Field caps are checked by the server as well as the client. Gate
+      // summons are generated during battle and do not consume deployment slots.
+      if (!prior.summonedByGate) fieldCounts[kind]++;
       if (kind === 'p'&&!revolutionActive) { if (pawnFiles.has(x)) return null;pawnFiles.add(x); }
     }
     if((inField||unit.mounted===true)&&!prior.summonedByGate)cost+=pieceCost;
@@ -566,6 +569,7 @@ function validateRoomPrep(raw, room, side) {
   }
   const hasEmpress=units.some(piece=>piece.kind==='q'&&piece.ability==='empress');
   const canContinueWithoutKing=!!room?.democracyActive?.[side]||hasEmpress;
+  if (fieldCounts.k > 1 || fieldCounts.q > 1 || fieldCounts.b > 2 || fieldCounts.r > 2 || fieldCounts.n > 2 || (!revolutionActive && fieldCounts.p > 8)) return null;
   if((kings!==1&&!(kings===0&&canContinueWithoutKing))||(fieldKings!==1&&!(fieldKings===0&&canContinueWithoutKing))||cost>maxCost)return null;
   if(units.some(piece=>piece.inField&&piece.kind==='k'&&piece.ability==='democracy')){room.democracyActive ||= {w:false,b:false};room.democracyActive[side]=true;}
   room.empressActive ||= {w:false,b:false};room.empressActive[side]=hasEmpress;
