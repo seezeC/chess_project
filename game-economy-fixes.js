@@ -28,9 +28,13 @@
       ephemeral: !!piece.ephemeral
     }));
     const result = applyLiveMoveBeforeCaptureIncome(move, ...args);
-    const victims = removedEnemyPieces(beforePieces, actorColor, S.board);
-    if (!victims.length) return result;
+    awardSingleCaptureIncome(beforePieces, actorColor);
+    return result;
+  };
 
+  function awardSingleCaptureIncome(beforePieces, actorColor) {
+    const victims = removedEnemyPieces(beforePieces, actorColor, S.board);
+    if (!victims.length) return;
     const playerColor = S.playerColor || 'w';
     let playerGold = 0, botGold = 0, captureGold = 0, compensationGold = 0;
     for (const victim of victims) {
@@ -48,6 +52,22 @@
     S.botRoundEarned = (S.botRoundEarned || 0) + botGold;
     S.captureBountyGold = (S.captureBountyGold || 0) + captureGold;
     S.captureCompensationGold = (S.captureCompensationGold || 0) + compensationGold;
+  }
+
+  const handleAbilitySquareBeforeCaptureIncome = handleAbilitySquare;
+  handleAbilitySquare = function (x, y, ...args) {
+    if (S.gameMode !== 'single' || S.mode !== 'battle') {
+      return handleAbilitySquareBeforeCaptureIncome(x, y, ...args);
+    }
+    const actorColor = S.side;
+    const beforePieces = (S.board || []).flat().filter(Boolean).map(piece => ({
+      id: piece.id,
+      color: piece.color,
+      kind: piece.kind,
+      ephemeral: !!piece.ephemeral
+    }));
+    const result = handleAbilitySquareBeforeCaptureIncome(x, y, ...args);
+    awardSingleCaptureIncome(beforePieces, actorColor);
     return result;
   };
 
@@ -57,9 +77,9 @@
     const bounty = Number(S.captureBountyGold) || 0;
     const compensation = Number(S.captureCompensationGold) || 0;
     if (!summary || (!bounty && !compensation)) return summary;
-    const combined = Number(S.settlement?.playEarned) || 0;
+    const combined = Number(S.settlement?.playEarned ?? S.settlement?.earned) || 0;
     const quality = combined - bounty - compensation;
-    return summary.replace('수 평가 ' + combined + 'G', '수 평가 ' + quality + 'G + 포획 ' + bounty + 'G + 피격 보상 ' + compensation + 'G');
+    return summary.replace(`플레이 ${combined}G`, `플레이 ${quality}G + 포획 ${bounty}G + 피격 보상 ${compensation}G`);
   };
 
   function resetCaptureIncome() {
