@@ -53,8 +53,24 @@
   };
   const previousAttacked = attacked;
   attacked = function (board, x, y, byColor) {
-    const paladinStrike = board.flat().some(piece => piece?.color === byColor && piece.kind === 'r' && piece.ability === 'paladin' && Math.abs(piece.x - x) + Math.abs(piece.y - y) === 1);
-    return paladinStrike || previousAttacked(board, x, y, byColor);
+    let attackBoard = board;
+    const target = board?.[y]?.[x];
+    if (target?.kind === 'r' && target.ability === 'paladin' && target.color !== byColor) {
+      const trappedAttackers = board.flat().filter(piece => piece?.color === byColor && Math.abs(piece.x - target.x) + Math.abs(piece.y - target.y) === 1);
+      if (trappedAttackers.length) {
+        attackBoard = cloneBoard(board);
+        for (const piece of trappedAttackers) attackBoard[piece.y][piece.x] = null;
+      }
+    }
+    const paladinStrike = attackBoard.flat().some(piece => piece?.color === byColor && piece.kind === 'r' && piece.ability === 'paladin' && Math.abs(piece.x - x) + Math.abs(piece.y - y) === 1);
+    return paladinStrike || previousAttacked(attackBoard, x, y, byColor);
+  };
+  const previousSanctuaryCaptureMoves = legalMoves;
+  legalMoves = function (board, color, onlyId = null) {
+    return previousSanctuaryCaptureMoves(board, color, onlyId).filter(move => {
+      const piece = board?.[move.fy]?.[move.fx], target = board?.[move.ty]?.[move.tx];
+      return !(piece && target?.kind === 'r' && target.ability === 'paladin' && target.color !== color && Math.abs(piece.x - target.x) + Math.abs(piece.y - target.y) === 1);
+    });
   };
 
   const previousApplyLiveMove = applyLiveMove;
@@ -118,16 +134,35 @@
       if (board[y][x]) break;
       options.push({ x, y, slide: 'pull' });
     }
-    const pushX = target.x + sx, pushY = target.y + sy;
-    if (inside(pushX, pushY)) {
-      let x = pushX, y = pushY, canPush = true;
-      while (inside(x, y) && board[y][x]) {
-        if (board[y][x].kind === 'decoy' || board[y][x].fusionProtected) { canPush = false; break; }
-        x += sx; y += sy;
-      }
-      if (canPush && inside(x, y)) options.push({ x: pushX, y: pushY, slide: 'push' });
-    }
+    const pushed = cloneBoard(board), movedTarget = pushed[target.y][target.x];
+    if (pushTelekinesisToEnd(pushed, movedTarget, sx, sy)) options.push({ x: movedTarget.x, y: movedTarget.y, slide: 'push' });
     return options;
+  }
+
+  function pushTelekinesisOne(board, x, y, dx, dy) {
+    if (!inside(x, y)) return false;
+    const piece = board[y]?.[x];
+    if (!piece) return true;
+    if (piece.kind === 'decoy' || piece.fusionProtected) return false;
+    const nextX = x + dx, nextY = y + dy;
+    if (!pushTelekinesisOne(board, nextX, nextY, dx, dy)) return false;
+    board[y][x] = null;
+    piece.x = nextX; piece.y = nextY; piece.hasMoved = true;
+    board[nextY][nextX] = piece;
+    return true;
+  }
+
+  function pushTelekinesisToEnd(board, target, dx, dy) {
+    if (!target || (!dx && !dy)) return false;
+    let moved = false;
+    while (inside(target.x + dx, target.y + dy)) {
+      if (!pushTelekinesisOne(board, target.x + dx, target.y + dy, dx, dy)) break;
+      board[target.y][target.x] = null;
+      target.x += dx; target.y += dy; target.hasMoved = true;
+      board[target.y][target.x] = target;
+      moved = true;
+    }
+    return moved;
   }
 
   function applyTelekinesis(board, targetX, targetY, toX, toY, slide) {
@@ -140,19 +175,11 @@
       return true;
     }
     const dx = Math.sign(toX - targetX), dy = Math.sign(toY - targetY);
-    if ((!dx && !dy) || toX !== targetX + dx || toY !== targetY + dy) return false;
-    const chain = [];
-    let x = targetX, y = targetY;
-    while (inside(x, y) && board[y][x]) {
-      const piece = board[y][x];
-      if (piece.kind === 'decoy' || piece.fusionProtected) return false;
-      chain.push(piece); x += dx; y += dy;
-    }
-    if (!inside(x, y)) return false;
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const piece = chain[i], nextX = piece.x + dx, nextY = piece.y + dy;
-      board[piece.y][piece.x] = null; piece.x = nextX; piece.y = nextY; piece.hasMoved = true; board[nextY][nextX] = piece;
-    }
+    if ((!dx && !dy) || (dx && dy && Math.abs(toX - targetX) !== Math.abs(toY - targetY))) return false;
+    const next = cloneBoard(board), movedTarget = next[targetY]?.[targetX];
+    if (!movedTarget || !pushTelekinesisToEnd(next, movedTarget, dx, dy) || movedTarget.x !== toX || movedTarget.y !== toY) return false;
+    for (let row = 0; row < 8; row++) board[row] = next[row];
+    board.ep = next.ep;
     return true;
   }
 
@@ -271,7 +298,142 @@
     previousRenderAbilityAction();
   };
   const previousRender = render;
-  render = function (...args) { const result = previousRender(...args); renderAbilityAction(); return result; };
+  render = function (...args) {
+    const result = previousRender(...args);
+    renderAbilityAction();
+    if (S.traitSandboxSingleMode) {
+      document.body.classList.remove('trait-lab');
+      const panel = $('traitLabPanel');
+      panel?.classList.add('trait-single-mode');
+      if (panel) panel.querySelector('.trait-lab-head strong').textContent = '특성 자유 테스트 · 싱글 플레이';
+      const back = $('traitSingleExitButton');
+      if (back) back.hidden = false;
+      $('traitSinglePlayButton')?.setAttribute('hidden', '');
+      $('evalLocked').style.display = 'none';
+      $('evalDetail').style.display = 'block';
+      $('streakPanel').style.display = 'none';
+      if (S.mode === 'battle' && S.round === 1) {
+        $('stageLabel').textContent = 'Opening - Lv 1';
+        $('boardSub').textContent = `자유 테스트 배치 · 엔진 약 ${difficultyElo(S.difficulty)} Elo · 8수`;
+      }
+      refreshEval();
+    } else if (S.mode === 'sandbox') {
+      const panel = $('traitLabPanel');
+      panel?.classList.remove('trait-single-mode');
+      if (panel) panel.querySelector('.trait-lab-head strong').textContent = '특성 자유 테스트';
+      if ($('traitSingleExitButton')) $('traitSingleExitButton').hidden = true;
+      if ($('traitSinglePlayButton')) $('traitSinglePlayButton').hidden = false;
+    }
+    return result;
+  };
+
+  let traitSandboxReturnState = null;
+  function copySandboxSnapshot() {
+    return {
+      ...S, board: cloneBoard(S.board), white: S.white.map(copyPiece), black: S.black.map(copyPiece),
+      log: S.log.map(entry => ({ ...entry })), offers: S.offers.map(offer => ({ ...offer })),
+      purchased: { ...S.purchased }, positionCounts: { ...S.positionCounts },
+      legal: (S.legal || []).map(move => ({ ...move })),
+      selected: S.selected && typeof S.selected === 'object' ? { ...S.selected } : S.selected,
+      traitPlacement: S.traitPlacement ? { ...S.traitPlacement } : null,
+      prepMoveUndo: [], pendingAbilityUnits: [...(S.pendingAbilityUnits || [])],
+      _riftIdolQueue: [...(S._riftIdolQueue || [])]
+    };
+  }
+
+  function traitSandboxSingleReturn() {
+    if (!traitSandboxReturnState) return;
+    const snapshot = traitSandboxReturnState;
+    traitSandboxReturnState = null;
+    S = Object.assign(initialState(), snapshot);
+    S.traitSandboxSingleMode = false;
+    $('modalHost').innerHTML = '';
+    document.body.classList.remove('trait-single-mode');
+    document.body.classList.add('trait-lab');
+    const panel = $('traitLabPanel');
+    panel?.classList.remove('trait-single-mode');
+    if (panel) panel.querySelector('.trait-lab-head strong').textContent = '특성 자유 테스트';
+    if ($('traitSingleExitButton')) $('traitSingleExitButton').hidden = true;
+    if ($('traitSinglePlayButton')) $('traitSinglePlayButton').hidden = false;
+    render();
+  }
+
+  function traitSandboxSingleStart() {
+    if (S.mode !== 'sandbox' || S.traitSandboxPlaying || !S.board) return;
+    traitSandboxReturnState = copySandboxSnapshot();
+    const board = cloneBoard(S.board), white = S.white.map(copyPiece), black = S.black.map(copyPiece);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const piece = board[y][x];
+      if (!piece) continue;
+      piece.home = { x, y };
+      const roster = (piece.color === 'w' ? white : black).find(unit => unit.id === piece.id);
+      if (roster) Object.assign(roster, copyPiece(piece), { alive: true, inField: true });
+    }
+    S = initialState();
+    S.gameMode = 'single'; S.mode = 'battle'; S.round = 1; S.level = 1; S.difficulty = 'normal';
+    S.playerColor = Math.random() < .5 ? 'w' : 'b'; S.side = 'w'; S.formation = 'custom';
+    S.board = board; S.white = white; S.black = black; S.stageMoves = 0; S.positionCounts = {};
+    S.traitSandboxSingleMode = true; S._riftIdolQueue = []; S.pendingExtra = null; S.abilityMode = null;
+    freshOffers(); recordPosition(); $('modalHost').innerHTML = '';
+    document.body.classList.remove('start-screen', 'trait-lab');
+    document.body.classList.add('trait-single-mode');
+    const panel = $('traitLabPanel');
+    panel?.classList.add('trait-single-mode');
+    const back = $('traitSingleExitButton');
+    if (back) back.hidden = false;
+    if (panel) panel.querySelector('.trait-lab-head strong').textContent = '특성 자유 테스트 · 싱글 플레이';
+    render();
+  }
+
+  const traitSandboxStyle = document.createElement('style');
+  traitSandboxStyle.textContent = '.trait-lab-panel.trait-single-mode .trait-lab-controls,.trait-lab-panel.trait-single-mode #traitLabBench,.trait-lab-panel.trait-single-mode #traitLabExit{display:none!important}.trait-lab-panel.trait-single-mode #traitSingleExitButton{display:inline-flex;align-items:center;justify-content:center;min-width:38px;font-size:22px;line-height:1}.trait-lab-panel #traitSingleExitButton{display:none}.trait-lab-panel.trait-single-mode #traitSingleExitButton{display:inline-flex}';
+  document.head.append(traitSandboxStyle);
+
+  function installTraitSandboxControls() {
+    const panel = $('traitLabPanel'), controls = panel?.querySelector('.trait-lab-controls'), gameButton = $('traitGameToggle');
+    if (!panel || !controls || !gameButton) return;
+    if (!$('traitSinglePlayButton')) {
+      const single = document.createElement('button');
+      single.type = 'button'; single.className = 'btn'; single.id = 'traitSinglePlayButton'; single.textContent = '싱글 플레이';
+      single.onclick = traitSandboxSingleStart; gameButton.insertAdjacentElement('afterend', single);
+    }
+    const head = panel.querySelector('.trait-lab-head');
+    if (!$('traitSingleExitButton') && head) {
+      const back = document.createElement('button');
+      back.type = 'button'; back.className = 'btn small ghost'; back.id = 'traitSingleExitButton'; back.textContent = '×';
+      back.setAttribute('aria-label', '싱글 플레이를 닫고 직전 배치로 돌아가기'); back.hidden = true;
+      back.onclick = traitSandboxSingleReturn; head.append(back);
+    }
+  }
+
+  const previousTraitSandboxBuild = traitBuildSandbox;
+  traitBuildSandbox = function (...args) {
+    const result = previousTraitSandboxBuild(...args);
+    installTraitSandboxControls();
+    return result;
+  };
+  const previousTraitStartMenu = showStartMenu;
+  showStartMenu = function (...args) {
+    const result = previousTraitStartMenu(...args);
+    const button = $('traitLabStartButton');
+    if (button) button.onclick = traitBuildSandbox;
+    return result;
+  };
+  if ($('traitLabStartButton')) $('traitLabStartButton').onclick = traitBuildSandbox;
+
+  const previousTraitSingleRenderLog = renderLog;
+  renderLog = function (...args) {
+    if (!S.traitSandboxSingleMode) return previousTraitSingleRenderLog(...args);
+    const el = $('moveLog'), review = S.mode === 'finished';
+    $('logCount').textContent = S.log.length + ' 수';
+    if (!S.log.length) { el.innerHTML = '<div class="empty-note">첫 수를 기다리는 중</div>'; return; }
+    el.innerHTML = S.log.slice().reverse().map(entry => {
+      const label = review ? `${entry.quality || '—'}${entry.regret != null ? ` · −${entry.regret.toFixed(1)}` : ''}` : entry.color === 'w' ? '내 수' : '엔진';
+      const score = entry.score == null ? '' : S.playerColor === 'b' ? -entry.score : entry.score;
+      const scoreText = entry.score == null ? '' : `<small class="review-score">엔진 평가 ${score >= 0 ? '+' : ''}${score.toFixed(1)}</small>`;
+      return `<div class="log-item"><time>R${entry.round}</time><span>${entry.move}${scoreText}</span><b class="${review && entry.bad ? 'bad' : ''}">${label}</b></div>`;
+    }).join('');
+  };
 
   // Keep the multi-room echo in sync with the server's validated push/pull result.
   riftApplyRoomAbility = function (message) {
@@ -296,8 +458,9 @@
     recordPosition(); S.statusText = side === S.playerColor ? '특수 능력을 사용했습니다.' : '상대가 특수 능력을 사용했습니다.'; render();
   };
 
-  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '행마법에 해당되는 기물을 밀쳐서 염동력자의 행마법에 걸리는 뒤에 있는 기물을 그 방향으로 같이 밀려나게 하거나, 행마법에 해당되는 기물을 자신의 앞으로 당겨올 수 있습니다.';
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법이 닿는 적 기물을 선택해 자신의 앞으로 당기거나, 밀치면 그 선 위의 기물들이 보드 끝 또는 더 이상 밀 수 없는 곳까지 함께 밀려납니다.';
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'idol') option[2] = '퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있고, 성기사는 대각선으로만 잡힙니다.';
+  for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'fortify') option[2] = '룩이 1행 또는 8행에 있으면 같은 열의 첫 적을, a열 또는 h열에 있으면 같은 행의 첫 적을 제자리에서 공격합니다.';
 })();
 
