@@ -409,10 +409,6 @@ clickSquare=function(x,y){
       if(target){S.traitTool='move';S.traitPlacement=null;}
       else{
       const {kind,color,ability,star,unitId}=S.traitPlacement;
-      const fieldLimit={p:8,n:2,b:2,r:2,q:1,k:1}[kind]??Infinity;
-      const revolutionPawn=kind==='p'&&S.revolutionActive&&(!S.revolutionColor||S.revolutionColor===color);
-      const sameKindOnField=S.board.flat().filter(piece=>piece&&piece.color===color&&piece.kind===kind&&!piece.ephemeral&&!piece.summonedByGate).length;
-      if(!revolutionPawn&&sameKindOnField>=fieldLimit){toast(`체스판에는 ${NAME[kind]||'기물'}을(를) ${fieldLimit}개까지만 배치할 수 있습니다.`);return;}
       let piece=unitId?(color==='w'?S.white:S.black).find(candidate=>candidate.id===unitId):null;
       if(piece){piece.inField=true;piece.alive=true;piece.hp=piece.maxHp;piece.captureCount=0;piece.madKnightActive=false;piece.x=x;piece.y=y;piece.home={x,y};if(piece.star===3&&!piece.ability)piece.ability=ability||$('traitAbilitySelect')?.value||null;}
       else{const maxHp=star===3&&kind==='k'&&ability==='zombie'?2:1;piece=unit(`lab_${color}_${kind}_${Math.random().toString(36).slice(2,9)}`,color,kind,x,y,{star,hp:maxHp,maxHp,ability:star===3?ability:null,isRoyal:kind==='k',inField:true});(color==='w'?S.white:S.black).push(piece);}
