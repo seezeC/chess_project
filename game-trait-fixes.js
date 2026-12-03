@@ -1,0 +1,303 @@
+/* Clear, shared implementations for Telekinesis, Idol turns and Paladin sanctuaries. */
+(function () {
+  const ownerForMode = () => {
+    if (S.gameMode === 'multi' && S.mode === 'roomBattle') return S.playerColor;
+    if (S.mode === 'sandbox') {
+      if (S.traitSandboxPlaying) return S.side;
+      const selected = S.selected && typeof S.selected === 'object' ? S.board?.[S.selected.y]?.[S.selected.x] || S.selected : null;
+      return selected?.color || S.side;
+    }
+    return 'w';
+  };
+  const idolAt = (board, piece) => !!piece && board.flat().some(idol => idol?.kind === 'q' && idol.ability === 'idol' && idol.color === piece.color && Math.max(Math.abs(idol.x - piece.x), Math.abs(idol.y - piece.y)) <= 1);
+  const idolFollowups = (board, color, movedId) => {
+    const ids = [];
+    for (const piece of board.flat()) {
+      if (!piece || piece.color !== color || piece.id === movedId || !idolAt(board, piece)) continue;
+      if (legalMoves(board, color, piece.id).length) ids.push(piece.id);
+    }
+    return ids;
+  };
+
+  // Idol queens have full queen movement, but they cannot capture.
+  const previousPseudo = pseudo;
+  pseudo = function (board, x, y) {
+    const piece = board?.[y]?.[x], moves = previousPseudo(board, x, y);
+    if (piece?.kind !== 'q' || piece.ability !== 'idol') return moves;
+    return moves.filter(move => !board?.[move.ty]?.[move.tx] || board[move.ty][move.tx].color === piece.color);
+  };
+  const previousLegalMoves = legalMoves;
+  legalMoves = function (board, color, onlyId = null) {
+    return previousLegalMoves(board, color, onlyId).filter(move => {
+      const piece = board?.[move.fy]?.[move.fx], target = board?.[move.ty]?.[move.tx];
+      return !(piece?.kind === 'q' && piece.ability === 'idol' && target && target.color !== piece.color);
+    });
+  };
+  const previousApplyMove = applyMove;
+  applyMove = function (board, move) {
+    const piece = board?.[move.fy]?.[move.fx], target = board?.[move.ty]?.[move.tx];
+    if (piece?.kind === 'q' && piece.ability === 'idol' && target && target.color !== piece.color) return cloneBoard(board);
+    return previousApplyMove(board, move);
+  };
+
+  // Paladins can strike enemies trapped in their own sanctuary.
+  const previousSanctuaryPath = riftSanctuaryPathClear;
+  riftSanctuaryPathClear = function (board, color, move) {
+    const piece = board?.[move.fy]?.[move.fx], target = board?.[move.ty]?.[move.tx];
+    // Fortify is a stationary strike, so sanctuary movement boundaries do not block it.
+    if (move.fortify) return true;
+    if (piece?.kind === 'r' && piece.ability === 'paladin' && target && target.color !== color && Math.abs(move.tx - move.fx) + Math.abs(move.ty - move.fy) === 1) return true;
+    const startsInSanctuary = riftInSanctuary(board, color, move.fx, move.fy), captures = !!target && target.color !== color || !!move.ep;
+    if (startsInSanctuary && captures) return true;
+    return previousSanctuaryPath(board, color, move);
+  };
+  const previousAttacked = attacked;
+  attacked = function (board, x, y, byColor) {
+    const paladinStrike = board.flat().some(piece => piece?.color === byColor && piece.kind === 'r' && piece.ability === 'paladin' && Math.abs(piece.x - x) + Math.abs(piece.y - y) === 1);
+    return paladinStrike || previousAttacked(board, x, y, byColor);
+  };
+
+  const previousApplyLiveMove = applyLiveMove;
+  applyLiveMove = function (move) {
+    const before = S.board, mover = before?.[move.fy]?.[move.fx], wasFollowup = S.pendingExtra?.type === 'idol';
+    const wasInConcert = !!mover && idolAt(before, mover);
+    const result = previousApplyLiveMove(move);
+    if (S.mode === 'battle' || S.mode === 'sandbox') {
+      if (wasFollowup) S._riftIdolQueue = [];
+      else if (wasInConcert) S._riftIdolQueue = idolFollowups(S.board, mover.color, mover.id);
+      else S._riftIdolQueue = [];
+    }
+    return result;
+  };
+
+  const previousApplyRoomMove = applyRoomMove;
+  applyRoomMove = function (move, side, send, serverExtra = null) {
+    if (S.mode !== 'roomBattle' || !send || serverExtra !== null || S.pendingExtra) return previousApplyRoomMove(move, side, send, serverExtra);
+    const mover = S.board?.[move.fy]?.[move.fx], wasInConcert = !!mover && idolAt(S.board, mover), beforeStage = S.stageMoves;
+    const preview = wasInConcert ? applyMove(S.board, move) : null;
+    const followups = preview ? idolFollowups(preview, side, mover.id) : [];
+    const previousIncoming = S.riftIncomingExtra;
+    if (followups.length) S.riftIncomingExtra = true;
+    let result;
+    try { result = previousApplyRoomMove(move, side, send, serverExtra); }
+    finally { S.riftIncomingExtra = previousIncoming; }
+    if (followups.length && S.mode === 'roomBattle') {
+      const piece = S.board.flat().find(unit => unit?.id === followups[0]);
+      S.side = side; S.pendingExtra = { id: followups[0], ids: followups, type: 'idol' };
+      S.selected = piece ? { x: piece.x, y: piece.y } : null; S.legal = piece ? legalMoves(S.board, side, piece.id) : [];
+      S.stageMoves = beforeStage; S.statusText = '아이돌 콘서트 · 영역 안의 다른 기물 하나를 추가로 움직이세요.';
+    }
+    return result;
+  };
+
+  const previousCompletePlayerTurn = completePlayerTurn;
+  completePlayerTurn = function (...args) {
+    if (S.mode === 'battle' && S._riftIdolQueue?.length) {
+      const ids = idolFollowups(S.board, 'w', S._riftLastMoverId);
+      S._riftIdolQueue = ids;
+      if (ids.length) {
+        const piece = S.board.flat().find(unit => unit?.id === ids[0]);
+        S.pendingExtra = { id: ids[0], ids, type: 'idol' };
+        S.selected = piece ? { x: piece.x, y: piece.y } : null;
+        S.legal = piece ? legalMoves(S.board, 'w', piece.id) : [];
+        S.statusText = '아이돌 콘서트 · 영역 안의 다른 기물 하나를 추가로 움직이세요.';
+        render();
+        return;
+      }
+      S._riftIdolQueue = [];
+    }
+    return previousCompletePlayerTurn(...args);
+  };
+
+  function queenTelekinesisOptions(board, queen, target) {
+    const dx = target.x - queen.x, dy = target.y - queen.y;
+    if ((!dx && !dy) || (dx && dy && Math.abs(dx) !== Math.abs(dy))) return [];
+    const sx = Math.sign(dx), sy = Math.sign(dy), distance = Math.max(Math.abs(dx), Math.abs(dy)), options = [];
+    for (let step = 1; step < distance; step++) {
+      const x = queen.x + sx * step, y = queen.y + sy * step;
+      if (board[y][x]) break;
+      options.push({ x, y, slide: 'pull' });
+    }
+    const pushX = target.x + sx, pushY = target.y + sy;
+    if (inside(pushX, pushY)) {
+      let x = pushX, y = pushY, canPush = true;
+      while (inside(x, y) && board[y][x]) {
+        if (board[y][x].kind === 'decoy' || board[y][x].fusionProtected) { canPush = false; break; }
+        x += sx; y += sy;
+      }
+      if (canPush && inside(x, y)) options.push({ x: pushX, y: pushY, slide: 'push' });
+    }
+    return options;
+  }
+
+  function applyTelekinesis(board, targetX, targetY, toX, toY, slide) {
+    const target = board[targetY]?.[targetX];
+    if (!target) return false;
+    if (slide === 'pull') {
+      if (board[toY]?.[toX]) return false;
+      board[targetY][targetX] = null;
+      target.x = toX; target.y = toY; target.hasMoved = true; board[toY][toX] = target;
+      return true;
+    }
+    const dx = Math.sign(toX - targetX), dy = Math.sign(toY - targetY);
+    if ((!dx && !dy) || toX !== targetX + dx || toY !== targetY + dy) return false;
+    const chain = [];
+    let x = targetX, y = targetY;
+    while (inside(x, y) && board[y][x]) {
+      const piece = board[y][x];
+      if (piece.kind === 'decoy' || piece.fusionProtected) return false;
+      chain.push(piece); x += dx; y += dy;
+    }
+    if (!inside(x, y)) return false;
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const piece = chain[i], nextX = piece.x + dx, nextY = piece.y + dy;
+      board[piece.y][piece.x] = null; piece.x = nextX; piece.y = nextY; piece.hasMoved = true; board[nextY][nextX] = piece;
+    }
+    return true;
+  }
+
+  function telekinesisTargetSquares(queen) {
+    return queenRaySquares(S.board, queen.x, queen.y, false)
+      .filter(square => square.p && square.p.color !== queen.color && square.p.kind !== 'k' && square.p.kind !== 'decoy' && !square.p.fusionProtected)
+      .map(square => ({ tx: square.x, ty: square.y, ability: 'telekinesis-target' }));
+  }
+
+  const previousBeginAbility = beginAbility;
+  beginAbility = function () {
+    const owner = ownerForMode();
+    if (!['battle', 'roomBattle', 'sandbox'].includes(S.mode) || S.mode !== 'sandbox' && S.side !== owner || S.mode === 'sandbox' && S.traitSandboxPlaying && S.side !== owner || !S.selected || typeof S.selected !== 'object') return previousBeginAbility();
+    const piece = S.board?.[S.selected.y]?.[S.selected.x];
+    if (piece?.kind !== 'q' || piece.ability !== 'abduct') return previousBeginAbility();
+    S.abilityMode = { type: 'telekinesis-target', queenId: piece.id };
+    S.legal = telekinesisTargetSquares(piece);
+    S.statusText = S.legal.length ? '퀸 행마법 안의 적 기물을 선택하세요.' : '염동력으로 움직일 수 있는 적 기물이 없습니다.';
+    render();
+  };
+
+  const previousCancelAbility = cancelAbility;
+  cancelAbility = function () {
+    S.abilityMode = null; S.legal = []; S.statusText = '특수 능력을 취소했습니다.'; render();
+  };
+
+  function finishTelekinesis(x, y) {
+    const mode = S.abilityMode;
+    if (mode.type === 'telekinesis-target') {
+      const queen = S.board.flat().find(piece => piece?.id === mode.queenId), target = S.board[y]?.[x];
+      if (!queen || !target || !S.legal.some(move => move.tx === x && move.ty === y)) return;
+      S.abilityMode = { type: 'telekinesis-destination', queenId: queen.id, targetId: target.id };
+      S.legal = queenTelekinesisOptions(S.board, queen, target).map(option => ({ tx: option.x, ty: option.y, slide: option.slide, ability: 'telekinesis-destination' }));
+      S.statusText = '당길 칸 또는 밀쳐낼 방향의 칸을 선택하세요.'; render(); return;
+    }
+    const option = S.legal.find(move => move.tx === x && move.ty === y);
+    if (!option) return;
+    const queen = S.board.flat().find(piece => piece?.id === mode.queenId), target = S.board.flat().find(piece => piece?.id === mode.targetId);
+    if (!queen || !target) return;
+    const sanctuaryBoard = cloneBoard(S.board); sanctuaryBoard[y][x] = null;
+    if (!riftSanctuaryPathClear(sanctuaryBoard, target.color, { fx: target.x, fy: target.y, tx: x, ty: y })) { riftPlayRejectedActionBeep(); return; }
+    if (S.mode === 'roomBattle' && S.gameMode === 'multi') {
+      roomSend({ type: 'ability', action: 'abduct', x: queen.x, y: queen.y, targetX: target.x, targetY: target.y, toX: x, toY: y });
+      S.abilityMode = null; S.legal = []; S.selected = null; S.statusText = '염동력 사용을 확인하고 있습니다.'; render(); return;
+    }
+    const next = cloneBoard(S.board);
+    if (!applyTelekinesis(next, target.x, target.y, x, y, option.slide)) { riftPlayRejectedActionBeep(); return; }
+    if (inCheck(next, queen.color)) { riftPlayRejectedActionBeep(); return; }
+    const from = coord(target.x, target.y), to = coord(x, y);
+    S.board = next; writeBack(S.board); S.halfmoveClock = 0; S.lastMove = { fx: queen.x, fy: queen.y, tx: x, ty: y };
+    addLog(`염동력자 ${from}→${to} (${option.slide === 'pull' ? '당김' : '밀기'})`, queen.color, '특수 능력', false, staticEval(S.board), 0);
+    S.abilityMode = null; S.legal = []; S.selected = null;
+    if (S.mode === 'sandbox') { S.side = queen.color === 'w' ? 'b' : 'w'; riftEndTurn(S.board, queen.color); render(); }
+    else { completePlayerTurn(); }
+  }
+
+  const previousClickSquare = clickSquare;
+  clickSquare = function (x, y) {
+    if (S.abilityMode?.type === 'telekinesis-target' || S.abilityMode?.type === 'telekinesis-destination') { finishTelekinesis(x, y); return; }
+    if (S.mode === 'sandbox') {
+      const ids = S._riftIdolQueue || [], target = S.board?.[y]?.[x];
+      if (S._riftIdolExtraAction) {
+        const selected = S.selected && typeof S.selected === 'object' ? S.board?.[S.selected.y]?.[S.selected.x] : null;
+        if (selected && ids.includes(selected.id)) {
+          const move = S.legal.find(candidate => candidate.tx === x && candidate.ty === y);
+          if (move) {
+            const side = S.side; S.board = applyMove(S.board, move); writeBack(S.board);
+            S._riftIdolExtraAction = false; S._riftIdolQueue = []; S.selected = null; S.legal = []; S.side = side === 'w' ? 'b' : 'w';
+            const won = riftEndTurn(S.board, side); writeBack(S.board); if (won) riftDeclareTraitWin(side, '진정한 왕이 15턴을 생존했습니다.'); render(); return;
+          }
+        }
+        if (target && ids.includes(target.id)) { S.selected = target; S.legal = legalMoves(S.board, S.side, target.id); render(); }
+        return;
+      }
+      const selected = S.selected && typeof S.selected === 'object' ? S.board?.[S.selected.y]?.[S.selected.x] : null;
+      const move = selected && S.legal?.find(candidate => candidate.tx === x && candidate.ty === y);
+      const wasInConcert = !!move && idolAt(S.board, selected), side = S.side;
+      const result = riftClickSquareBeforeGrandTraits(x, y);
+      if (move && S.side !== side) {
+        const followups = wasInConcert ? idolFollowups(S.board, side, selected.id) : [];
+        if (followups.length) {
+          const piece = S.board.flat().find(unit => unit?.id === followups[0]);
+          S._riftIdolQueue = followups; S._riftIdolExtraAction = true; S.side = side;
+          S.selected = piece || null; S.legal = piece ? legalMoves(S.board, side, piece.id) : [];
+          S.statusText = '아이돌 콘서트 · 영역 안의 다른 기물 하나를 추가로 움직이세요.'; render(); return result;
+        }
+        S._riftIdolQueue = []; S._riftIdolExtraAction = false;
+        const won = riftEndTurn(S.board, side); writeBack(S.board); if (won) riftDeclareTraitWin(side, '진정한 왕이 15턴을 생존했습니다.'); render();
+      }
+      return result;
+    }
+    return previousClickSquare(x, y);
+  };
+
+  const previousRenderAbilityAction = renderAbilityAction;
+  renderAbilityAction = function () {
+    const button = $('abilityActionBtn'), roomBattle = S.gameMode === 'multi' && S.mode === 'roomBattle', owner = ownerForMode(), sandbox = S.mode === 'sandbox';
+    if (!button) return;
+    if (sandbox && S._riftIdolExtraAction) {
+      button.style.display = 'inline-block'; button.textContent = '아이돌 추가 행동 건너뛰기';
+      button.onclick = () => { const side = S.side; S._riftIdolExtraAction = false; S._riftIdolQueue = []; S.selected = null; S.legal = []; S.side = side === 'w' ? 'b' : 'w'; const won = riftEndTurn(S.board, side); writeBack(S.board); if (won) riftDeclareTraitWin(side, '진정한 왕이 15턴을 생존했습니다.'); render(); };
+      return;
+    }
+    if (S.pendingExtra?.type === 'idol' && S.side === owner) {
+      button.style.display = 'inline-block'; button.textContent = '아이돌 추가 행동 건너뛰기';
+      button.onclick = () => {
+        if (roomBattle) { roomSend({ type: 'idol-finish' }); S.statusText = '아이돌 추가 행동을 마치는 중입니다.'; render(); }
+        else { S._riftIdolQueue = []; S.pendingExtra = null; S.selected = null; S.legal = []; completePlayerTurn(); }
+      };
+      return;
+    }
+    if (!['battle', 'roomBattle', 'sandbox'].includes(S.mode) || S.mode !== 'sandbox' && S.side !== owner || sandbox && S.traitSandboxPlaying && S.side !== owner || !S.selected || typeof S.selected !== 'object') { if (sandbox) previousRenderAbilityAction(); else button.style.display = 'none'; return; }
+    if (S.abilityMode?.type?.startsWith('telekinesis')) { button.style.display = 'inline-block'; button.textContent = '염동력 취소'; button.onclick = cancelAbility; return; }
+    const piece = S.board?.[S.selected.y]?.[S.selected.x];
+    if (piece?.kind === 'q' && piece.ability === 'abduct') { button.style.display = 'inline-block'; button.textContent = '염동력'; button.onclick = beginAbility; return; }
+    previousRenderAbilityAction();
+  };
+  const previousRender = render;
+  render = function (...args) { const result = previousRender(...args); renderAbilityAction(); return result; };
+
+  // Keep the multi-room echo in sync with the server's validated push/pull result.
+  riftApplyRoomAbility = function (message) {
+    const { side, action, x, y, targetX, targetY, toX, toY, decoyId } = message, board = S.board;
+    const source = board?.[y]?.[x];
+    if (!source || source.color !== side) return;
+    if (action === 'summon') {
+      for (const row of board) for (let col = 0; col < 8; col++) if (row[col]?.color === side && row[col]?.kind === 'decoy') row[col] = null;
+      board[targetY][targetX] = unit(decoyId || `decoy_${Math.random().toString(36).slice(2, 10)}`, side, 'decoy', targetX, targetY, { star: 1, hp: 1, maxHp: 1, isRoyal: false, isCore: false, inField: true, hasMoved: true });
+    } else if (action === 'abduct') {
+      const queen = board[y][x], target = board[targetY]?.[targetX];
+      if (!queen || !target) return;
+      const option = queenTelekinesisOptions(board, queen, target).find(move => move.x === toX && move.y === toY);
+      if (!option || !applyTelekinesis(board, targetX, targetY, toX, toY, option.slide)) return;
+    }
+    writeBack(board);
+    board.ep = null; S.halfmoveClock = 0;
+    S.lastMove = { fx: x, fy: y, tx: action === 'abduct' ? toX : targetX, ty: action === 'abduct' ? toY : targetY };
+    S.log.push({ round: S.round, turn: S.stageMoves + 1, move: action === 'summon' ? `♔ 분신 소환 ${coord(targetX, targetY)}` : `염동력자 ${coord(targetX, targetY)}→${coord(toX, toY)}`, color: side, quality: '특수 능력', bad: false, score: staticEval(board), regret: 0 });
+    S.stageMoves += side === 'b' ? 1 : 0; S.side = message.nextSide || (side === 'w' ? 'b' : 'w'); S.pendingExtra = null; S.abilityMode = null; S.selected = null; S.legal = [];
+    if (message.clocks) resetRoundClocks(message.clocks);
+    recordPosition(); S.statusText = side === S.playerColor ? '특수 능력을 사용했습니다.' : '상대가 특수 능력을 사용했습니다.'; render();
+  };
+
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '행마법에 해당되는 기물을 밀쳐서 염동력자의 행마법에 걸리는 뒤에 있는 기물을 그 방향으로 같이 밀려나게 하거나, 행마법에 해당되는 기물을 자신의 앞으로 당겨올 수 있습니다.';
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'idol') option[2] = '퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.';
+  for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있고, 성기사는 대각선으로만 잡힙니다.';
+})();
+
