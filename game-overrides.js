@@ -202,7 +202,7 @@ buyLevel = function (...args) {
 function riftPrepPayload() {
   const units = S.white.filter(piece => piece.alive).map(piece => ({
     id: `${S.playerColor}_${String(piece.id).replace(/^(?:[wb]_)+/, '')}`,
-    kind: piece.kind,star: piece.star,hp: 1,maxHp: 1,ability: piece.ability || null,
+    kind: piece.kind,star: piece.star,hp: piece.kind === 'k' && piece.ability === 'zombie' ? Math.max(1, piece.hp || 2) : 1,maxHp: piece.kind === 'k' && piece.ability === 'zombie' ? 2 : 1,ability: piece.ability || null,
     isRoyal: !!piece.isRoyal,isCore: !!piece.isCore,inField: !!piece.inField,
     x: piece.inField ? piece.x : 0,y: piece.inField ? piece.y : 0
   }));
@@ -232,7 +232,7 @@ function riftPrepareRoomRound(message) {
   const playEarned = riftRoomRoundEarned;
   const streakBonus = Math.floor(riftRoomGoodStreak / 2);
   const interest = Math.min(5, Math.floor(S.gold / 10));
-  const survivorBonus = Math.min(3, Math.max(0, Number(message.survivorBonus?.[S.playerColor]) || 0));
+  const survivorBonus = Math.max(0, Number(message.survivorBonus?.[S.playerColor]) || 0);
   const total = Math.max(0,base + playEarned + resultBonus + streakBonus + survivorBonus) + interest;
   S.gold += total;S.settlement = { base,playEarned,resultBonus,streakBonus,survivorBonus,interest,total };
   riftRoomRoundEarned = 0;riftRoomGoodStreak = 0;
@@ -251,7 +251,7 @@ function riftDecodeRoomArmy(raw, color) {
   return (raw?.units || []).map(saved => {
     const x = saved.x,y = color === 'w' ? saved.y : 7 - saved.y;
     return unit(saved.id,color,saved.kind,x,y,{
-      star: saved.star,hp: 1,maxHp: 1,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
+      star: saved.star,hp: saved.kind === 'k' && saved.ability === 'zombie' ? Math.max(1, Math.min(2, saved.hp || 2)) : 1,maxHp: saved.kind === 'k' && saved.ability === 'zombie' ? 2 : 1,ability: saved.ability,isRoyal: saved.isRoyal,isCore: saved.isCore,
       inField: saved.inField,alive: true,hasMoved: false,immobilized: 0,home: { x,y },origin: { x,y },captureCount:saved.captureCount||0,
       windmillStep:saved.windmillStep||0,sniperUsedRound:saved.sniperUsedRound||0,madKnightActive:!!saved.madKnightActive,
       fusionActive:!!saved.fusionActive,ephemeral:!!saved.ephemeral,revolutionSpawned:!!saved.revolutionSpawned,
@@ -512,8 +512,6 @@ checkRoomEnd = function (...args) {
 
 const riftInCheckBeforeShield = inCheck;
 inCheck = function (board,color) {
-  const king = findKing(board,color);
-  if (king?.p && king.p.hp > 1) return false;
   return riftInCheckBeforeShield(board,color);
 };
 
@@ -819,10 +817,10 @@ function riftAutoChooseRoomAbilities(){
   for(const id of [...S.pendingAbilityUnits]){
     const piece=S.white.find(candidate=>candidate.id===id&&candidate.alive&&candidate.star===3),choice=ABILITY_OPTIONS[piece?.kind]?.[0];
     if(!piece||!choice)continue;
-    piece.ability=choice[0];piece.maxHp=piece.kind==='k'&&choice[0]==='zombie'?3:2;piece.hp=piece.maxHp;
+    piece.ability=choice[0];piece.maxHp=piece.kind==='k'&&choice[0]==='zombie'?2:1;piece.hp=piece.maxHp;
     S.pendingAbilityUnits=S.pendingAbilityUnits.filter(candidate=>candidate!==id);
   }
-  for(const piece of S.white)if(piece.alive&&piece.star===3&&!piece.ability){const fallback=ABILITY_OPTIONS[piece.kind]?.[0];if(fallback){piece.ability=fallback[0];piece.maxHp=piece.kind==='k'&&fallback[0]==='zombie'?3:2;piece.hp=piece.maxHp}}
+  for(const piece of S.white)if(piece.alive&&piece.star===3&&!piece.ability){const fallback=ABILITY_OPTIONS[piece.kind]?.[0];if(fallback){piece.ability=fallback[0];piece.maxHp=piece.kind==='k'&&fallback[0]==='zombie'?2:1;piece.hp=piece.maxHp}}
   S.pendingAbilityUnits=[];
 }
 
@@ -876,19 +874,10 @@ document.addEventListener('click',event=>{
   event.preventDefault();event.stopImmediatePropagation();const square=squareIndex(cell.getAttribute('aria-label'));clickSquare(square.x,square.y);
 },true);
 
-let riftRejectedActionAudio=null;
+let riftRejectedActionSoundAt=0;
 function riftPlayRejectedActionBeep(){
-  try{
-    const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return;
-    if(!riftRejectedActionAudio)riftRejectedActionAudio=new AudioContextClass();
-    const context=riftRejectedActionAudio,resumed=context.resume?.();resumed?.catch?.(()=>{});const start=context.currentTime;
-    for(const [offset,frequency] of [[0,740],[0.12,520]]){
-      const oscillator=context.createOscillator(),gain=context.createGain(),time=start+offset;
-      oscillator.type='square';oscillator.frequency.setValueAtTime(frequency,time);
-      gain.gain.setValueAtTime(0.0001,time);gain.gain.exponentialRampToValueAtTime(0.055,time+0.012);gain.gain.exponentialRampToValueAtTime(0.0001,time+0.085);
-      oscillator.connect(gain);gain.connect(context.destination);oscillator.start(time);oscillator.stop(time+0.09);
-    }
-  }catch{}
+  const now=Date.now();if(now-riftRejectedActionSoundAt<180)return;riftRejectedActionSoundAt=now;
+  playChessComSound('illegal');
 }
 
 const riftToastBeforeRejectedBeeps=toast;
@@ -1256,4 +1245,3 @@ render=function(...args){
 };
 freshOffers();
 render();
-

@@ -67,10 +67,7 @@
   };
   const previousSanctuaryCaptureMoves = legalMoves;
   legalMoves = function (board, color, onlyId = null) {
-    return previousSanctuaryCaptureMoves(board, color, onlyId).filter(move => {
-      const piece = board?.[move.fy]?.[move.fx], target = board?.[move.ty]?.[move.tx];
-      return !(piece && target?.kind === 'r' && target.ability === 'paladin' && target.color !== color && Math.abs(piece.x - target.x) + Math.abs(piece.y - target.y) === 1);
-    });
+    return previousSanctuaryCaptureMoves(board, color, onlyId);
   };
 
   const previousApplyLiveMove = applyLiveMove;
@@ -480,14 +477,19 @@
 
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법이 닿는 적 기물을 선택해 상하좌우 또는 앞쪽 대각선의 인접한 칸으로 당기거나, 밀치면 그 선 위의 기물들이 보드 끝 또는 더 이상 밀 수 없는 곳까지 함께 밀려납니다.';
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'idol') option[2] = '퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.';
-  for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있고, 성기사는 대각선으로만 잡힙니다.';
+  for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있으며, 성기사도 일반 행마법에 따른 적의 공격으로 잡힙니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'fortify') option[2] = '룩이 1행 또는 8행에 있으면 같은 열의 첫 적을, a열 또는 h열에 있으면 같은 행의 첫 적을 제자리에서 공격합니다.';
 
-  // Star level no longer grants extra hit points. Keep old saved payloads
-  // compatible, but normalize every live and carried unit to one capture.
+  // Only the Zombie King keeps two capture points. Every other unit is one-hit.
   function normalizePieceHitCount(piece) {
     if (!piece) return;
-    piece.hp = 1; piece.maxHp = 1;
+    if (piece.kind === 'k' && piece.ability === 'zombie') {
+      const hasZombieHealth = piece.maxHp === 2 && Number.isInteger(piece.hp);
+      piece.maxHp = 2;
+      piece.hp = piece.alive === false ? 0 : hasZombieHealth ? Math.max(1, Math.min(2, piece.hp)) : 2;
+    } else {
+      piece.hp = 1; piece.maxHp = 1;
+    }
     if (piece.rider) normalizePieceHitCount(piece.rider);
   }
   function normalizeBoardHitCounts(board) {
@@ -505,7 +507,7 @@
       if (!piece || piece.color !== color || piece.star !== 2 || piece.kind === 'decoy' || piece.ephemeral) return sum;
       return sum + 1 + (piece.rider?.star === 2 ? 1 : 0);
     }, 0);
-    return Math.min(3, count);
+    return count * 2;
   }
 
   const riftUnitBeforeSingleHit = unit;
@@ -533,25 +535,13 @@
   const riftInCheckBeforeSingleHit = inCheck;
   inCheck = function (board, color) {
     normalizeBoardHitCounts(board);
-    const king = findKing(board, color);
-    if (king?.p?.ability === 'zombie') {
-      const kingOnlyThreats = cloneBoard(board), enemy = color === 'w' ? 'b' : 'w';
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        const piece = kingOnlyThreats[y][x];
-        if (piece?.color === enemy && !(piece.kind === 'k' && piece.isRoyal)) kingOnlyThreats[y][x] = null;
-      }
-      return riftInCheckBeforeSingleHit(kingOnlyThreats, color);
-    }
     return riftInCheckBeforeSingleHit(board, color);
   };
 
   const riftLegalMovesBeforeZombieKing = legalMoves;
   legalMoves = function (board, color, unitId) {
     normalizeBoardHitCounts(board);
-    return riftLegalMovesBeforeZombieKing(board, color, unitId).filter(move => {
-      const attacker = board[move.fy]?.[move.fx], target = board[move.ty]?.[move.tx];
-      return !(target?.kind === 'k' && target.ability === 'zombie' && !(attacker?.kind === 'k' && attacker.isRoyal));
-    });
+    return riftLegalMovesBeforeZombieKing(board, color, unitId);
   };
 
   const riftStaticEvalBeforeSingleHit = staticEval;
@@ -563,6 +553,11 @@
   const riftStrikeBeforeSingleHit = riftStrike;
   riftStrike = function (board, x, y, color) {
     normalizeBoardHitCounts(board);
+    const target = board?.[y]?.[x];
+    if (target?.kind === 'k' && target.ability === 'zombie' && target.color !== color && target.hp > 1) {
+      target.hp--;
+      return;
+    }
     return riftStrikeBeforeSingleHit(board, x, y, color);
   };
 
@@ -570,20 +565,34 @@
   render = function (...args) {
     normalizeStateHitCounts();
     const result = riftRenderBeforeSingleHit(...args);
-    document.querySelectorAll('.hp').forEach(node => node.remove());
+    document.querySelectorAll('.hp').forEach(node => {
+      const cell = node.closest('.sq'), square = cell && squareIndex(cell.getAttribute('aria-label'));
+      const piece = square && S.board?.[square.y]?.[square.x];
+      if (piece?.kind === 'k' && piece.ability === 'zombie') node.textContent = `${piece.hp}/2`;
+      else node.remove();
+    });
     const report = $('unitReport');
     if (report) report.innerHTML = report.innerHTML.replace(/·\s*목숨[^<·]*/g, '');
-    document.querySelectorAll('.unit-chip[title]').forEach(node => { node.title = node.title.replace(/\s*·\s*\d+\/\d+\s*목숨/g, ''); });
+    document.querySelectorAll('.unit-chip[title]').forEach(node => {
+      const piece = (S.white || []).concat(S.black || []).find(unit => unit.id === node.dataset.unitId);
+      if (!(piece?.kind === 'k' && piece.ability === 'zombie')) node.title = node.title.replace(/\s*·\s*\d+\/\d+\s*목숨/g, '');
+    });
+    const eraseButton = $('traitEraseMode');
+    if (eraseButton) {
+      const active = S.mode === 'sandbox' && !S.traitSandboxPlaying && S.traitTool === 'erase';
+      eraseButton.classList.toggle('active', active);
+      eraseButton.setAttribute('aria-pressed', String(active));
+    }
     return result;
   };
 
-  for (const option of ABILITY_OPTIONS.k || []) if (option[0] === 'zombie') option[2] = '좀비 킹은 상대 킹만 잡을 수 있습니다.';
+  for (const option of ABILITY_OPTIONS.k || []) if (option[0] === 'zombie') option[2] = '좀비 킹은 기본 체력 2를 가집니다. 두 번의 공격을 받아야 잡힙니다.';
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'goddess') option[2] = '처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.';
 
   const riftSettleBotBeforeSurvivorGold = settleBotRound;
   settleBotRound = function (outcome) {
     const result = riftSettleBotBeforeSurvivorGold(outcome);
-    const bonus = Math.min(3, S._riftRoundSurvivors?.b || 0);
+    const bonus = S._riftRoundSurvivors?.b || 0;
     if (bonus) {
       S.botGold += bonus;
       S.botSettlement.survivorBonus = bonus;
@@ -598,7 +607,7 @@
     if (wasSingleBattle) S._riftRoundSurvivors = { w: survivorGold(S.board, 'w'), b: survivorGold(S.board, 'b') };
     const result = riftEndRoundBeforeSurvivorGold(...args);
     if (wasSingleBattle && S.mode === 'prep') {
-      const bonus = Math.min(3, S._riftRoundSurvivors?.w || 0);
+      const bonus = S._riftRoundSurvivors?.w || 0;
       if (bonus) {
         S.gold += bonus;
         S.settlement.survivorBonus = bonus;
@@ -612,5 +621,28 @@
   };
 
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법에 해당되는 적 기물을 고른 뒤, 당기기는 자동으로 퀸 바로 앞 칸에 놓입니다. 밀치기는 선택한 방향으로 보드 끝이나 막힌 칸까지 밀어냅니다.';
-})();
 
+  let lastIllegalSoundAt = 0;
+  riftPlayRejectedActionBeep = function () {
+    const now = Date.now();
+    if (now - lastIllegalSoundAt < 180) return;
+    lastIllegalSoundAt = now;
+    playChessComSound('illegal');
+  };
+
+  const previousClickSquareForIllegalSound = clickSquare;
+  clickSquare = function (x, y, ...args) {
+    const target = S.board?.[y]?.[x];
+    const selected = S.selected && typeof S.selected === 'object'
+      ? S.selected
+      : S.board?.flat().find(piece => piece?.id === S.selected);
+    const hasMove = selected && (S.legal || []).some(move => move.tx === x && move.ty === y);
+    const isMovePhase = ['battle', 'roomBattle', 'sandbox'].includes(S.mode);
+    const rejectedMove = isMovePhase && !!selected && !hasMove && (!target || target.color !== selected.color) && (x !== selected.x || y !== selected.y) && !S.abilityMode;
+    const abilityType = S.abilityMode?.type;
+    const rejectedAbilityTarget = !!abilityType && !(S.legal || []).some(move => move.tx === x && move.ty === y);
+    const result = previousClickSquareForIllegalSound(x, y, ...args);
+    if (rejectedMove || rejectedAbilityTarget && S.abilityMode?.type === abilityType) riftPlayRejectedActionBeep();
+    return result;
+  };
+})();
