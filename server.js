@@ -407,6 +407,7 @@ function legalMoves(state, color) {
   const candidates=pseudoMoves(state,color),allowed=move=>{
     const source=board[move.fy]?.[move.fx],target=board[move.ty][move.tx];
     if(source?.kind==='q'&&source.ability==='idol'&&target&&target.color!==source.color)return false;
+    if(source&&target?.kind==='r'&&target.ability==='paladin'&&target.color!==color&&Math.abs(source.x-target.x)+Math.abs(source.y-target.y)===1)return false;
     if(target?.color!==color&&target?.kind==='r'&&target.ability==='paladin'&&Math.abs(move.tx-move.fx)!==Math.abs(move.ty-move.fy))return false;
     if(!roomSanctuaryPathClear(board,color,move))return false;
     return true;
@@ -750,13 +751,24 @@ function queenSlideDestinations(board,qx,qy,targetX,targetY){
   if(!queenRayClear(board,qx,qy,targetX,targetY))return[];
   const dx=targetX-qx,dy=targetY-qy,sx=Math.sign(dx),sy=Math.sign(dy),distance=Math.max(Math.abs(dx),Math.abs(dy)),out=[];
   for(let step=1;step<distance;step++){const x=qx+sx*step,y=qy+sy*step;if(board[y][x])break;out.push({x,y,slide:'pull'});}
-  const pushX=targetX+sx,pushY=targetY+sy;
-  if(inside(pushX,pushY)){
-    let x=pushX,y=pushY,canPush=true;
-    while(inside(x,y)&&board[y][x]){if(board[y][x].kind==='decoy'||board[y][x].fusionProtected){canPush=false;break;}x+=sx;y+=sy;}
-    if(canPush&&inside(x,y))out.push({x:pushX,y:pushY,slide:'push'});
-  }
+  const pushed=cloneBoard(board),piece=pushed[targetY]?.[targetX];
+  if(roomPushTelekinesisToEnd(pushed,piece,sx,sy))out.push({x:piece.x,y:piece.y,slide:'push'});
   return out;
+}
+function roomPushTelekinesisOne(board,x,y,dx,dy){
+  if(!inside(x,y))return false;
+  const piece=board[y]?.[x];if(!piece)return true;
+  if(piece.kind==='decoy'||piece.fusionProtected)return false;
+  const nextX=x+dx,nextY=y+dy;if(!roomPushTelekinesisOne(board,nextX,nextY,dx,dy))return false;
+  board[y][x]=null;piece.x=nextX;piece.y=nextY;piece.hasMoved=true;board[nextY][nextX]=piece;return true;
+}
+function roomPushTelekinesisToEnd(board,target,dx,dy){
+  if(!target||(!dx&&!dy))return false;let moved=false;
+  while(inside(target.x+dx,target.y+dy)){
+    if(!roomPushTelekinesisOne(board,target.x+dx,target.y+dy,dx,dy))break;
+    board[target.y][target.x]=null;target.x+=dx;target.y+=dy;target.hasMoved=true;board[target.y][target.x]=target;moved=true;
+  }
+  return moved;
 }
 function applyRoomTelekinesis(board,targetX,targetY,toX,toY,slide){
   const target=board[targetY]?.[targetX];if(!target)return false;
@@ -765,12 +777,10 @@ function applyRoomTelekinesis(board,targetX,targetY,toX,toY,slide){
     board[targetY][targetX]=null;target.x=toX;target.y=toY;target.hasMoved=true;board[toY][toX]=target;return true;
   }
   const dx=Math.sign(toX-targetX),dy=Math.sign(toY-targetY);
-  if((!dx&&!dy)||toX!==targetX+dx||toY!==targetY+dy)return false;
-  const chain=[];let x=targetX,y=targetY;
-  while(inside(x,y)&&board[y][x]){const piece=board[y][x];if(piece.kind==='decoy'||piece.fusionProtected)return false;chain.push(piece);x+=dx;y+=dy;}
-  if(!inside(x,y))return false;
-  for(let i=chain.length-1;i>=0;i--){const piece=chain[i],nextX=piece.x+dx,nextY=piece.y+dy;board[piece.y][piece.x]=null;piece.x=nextX;piece.y=nextY;piece.hasMoved=true;board[nextY][nextX]=piece;}
-  return true;
+  if((!dx&&!dy)||(dx&&dy&&Math.abs(toX-targetX)!==Math.abs(toY-targetY)))return false;
+  const next=cloneBoard(board),movedTarget=next[targetY]?.[targetX];
+  if(!movedTarget||!roomPushTelekinesisToEnd(next,movedTarget,dx,dy)||movedTarget.x!==toX||movedTarget.y!==toY)return false;
+  for(let row=0;row<8;row++)board[row]=next[row];return true;
 }
 function handleRoomAbility(peer, room, message) {
   const game = room.game;
@@ -797,7 +807,7 @@ function handleRoomAbility(peer, room, message) {
     if (!target || target.color === peer.side || target.kind === 'k' || target.kind === 'decoy' || target.fusionProtected) return sendError(peer, '퀸 행마법에 해당하는 적 기물을 선택해 주세요.');
     const destinations=queenSlideDestinations(board,x,y,targetX,targetY);
     const destination=destinations.find(square=>square.x===toX&&square.y===toY);
-    if(!destination)return sendError(peer,'기물을 앞쪽으로 당기거나 바로 밀쳐야 합니다.');
+    if(!destination)return sendError(peer,'기물을 퀸 행마법 방향으로 당기거나 끝까지 밀쳐야 합니다.');
     const pathBoard=cloneBoard(board);pathBoard[toY][toX]=null;
     if(!roomSanctuaryPathClear(pathBoard,target.color,{fx:targetX,fy:targetY,tx:toX,ty:toY}))return sendError(peer,'성기사 성역에 갇힌 기물은 잡지 않고 밖으로 이동할 수 없습니다.');
     if(!applyRoomTelekinesis(board,targetX,targetY,toX,toY,destination.slide))return sendError(peer,'뒤에 빈칸이 있어야 밀쳐낼 수 있습니다.');
