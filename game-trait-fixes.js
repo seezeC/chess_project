@@ -129,11 +129,8 @@
     const dx = target.x - queen.x, dy = target.y - queen.y;
     if ((!dx && !dy) || (dx && dy && Math.abs(dx) !== Math.abs(dy))) return [];
     const sx = Math.sign(dx), sy = Math.sign(dy), options = [];
-    const forward = queen.color === 'w' ? -1 : 1;
-    for (const [ox, oy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, forward], [1, forward]]) {
-      const x = queen.x + ox, y = queen.y + oy;
-      if (inside(x, y) && !(x === target.x && y === target.y) && !board[y][x]) options.push({ x, y, slide: 'pull' });
-    }
+    const pullX = queen.x + sx, pullY = queen.y + sy;
+    if (inside(pullX, pullY) && !board[pullY][pullX]) options.push({ x: pullX, y: pullY, slide: 'pull' });
     const pushed = cloneBoard(board), movedTarget = pushed[target.y][target.x];
     if (pushTelekinesisToEnd(pushed, movedTarget, sx, sy)) options.push({ x: movedTarget.x, y: movedTarget.y, slide: 'push' });
     return options;
@@ -169,10 +166,9 @@
     const target = board[targetY]?.[targetX];
     if (!queen || !target || !inside(toX, toY)) return false;
     if (slide === 'pull') {
-      const forward = queen.color === 'w' ? -1 : 1;
-      const allowed = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, forward], [1, forward]]
-        .some(([ox, oy]) => queen.x + ox === toX && queen.y + oy === toY);
-      if (!allowed || (targetX === toX && targetY === toY) || board[toY]?.[toX]) return false;
+      const dx = Math.sign(targetX - queen.x), dy = Math.sign(targetY - queen.y);
+      if ((!dx && !dy) || (dx && dy && Math.abs(targetX - queen.x) !== Math.abs(targetY - queen.y)) ||
+        toX !== queen.x + dx || toY !== queen.y + dy || board[toY]?.[toX]) return false;
       board[targetY][targetX] = null;
       target.x = toX; target.y = toY; target.hasMoved = true; board[toY][toX] = target;
       return true;
@@ -214,9 +210,10 @@
     if (mode.type === 'telekinesis-target') {
       const queen = S.board.flat().find(piece => piece?.id === mode.queenId), target = S.board[y]?.[x];
       if (!queen || !target || !S.legal.some(move => move.tx === x && move.ty === y)) return;
-      S.abilityMode = { type: 'telekinesis-destination', queenId: queen.id, targetId: target.id };
-      S.legal = queenTelekinesisOptions(S.board, queen, target).map(option => ({ tx: option.x, ty: option.y, slide: option.slide, ability: 'telekinesis-destination' }));
-      S.statusText = '당길 칸 또는 밀쳐낼 방향의 칸을 선택하세요.'; render(); return;
+      const options = queenTelekinesisOptions(S.board, queen, target), pullOption = options.find(option => option.slide === 'pull');
+      S.abilityMode = { type: 'telekinesis-destination', queenId: queen.id, targetId: target.id, pullOption };
+      S.legal = options.filter(option => option.slide === 'push').map(option => ({ tx: option.x, ty: option.y, slide: option.slide, ability: 'telekinesis-destination' }));
+      S.statusText = '당기기는 자동으로 퀸 바로 앞 칸에 놓입니다. 밀치려면 표시된 끝 칸을 선택하세요.'; render(); return;
     }
     const option = S.legal.find(move => move.tx === x && move.ty === y);
     if (!option) return;
@@ -237,6 +234,13 @@
     S.abilityMode = null; S.legal = []; S.selected = null;
     if (S.mode === 'sandbox') { S.side = queen.color === 'w' ? 'b' : 'w'; riftEndTurn(S.board, queen.color); render(); }
     else { completePlayerTurn(); }
+  }
+
+  function finishTelekinesisPull() {
+    const mode = S.abilityMode, pull = mode?.pullOption;
+    if (mode?.type !== 'telekinesis-destination' || !pull) return;
+    S.legal.push({ tx: pull.x, ty: pull.y, slide: 'pull', ability: 'telekinesis-destination' });
+    finishTelekinesis(pull.x, pull.y);
   }
 
   const previousClickSquare = clickSquare;
@@ -281,6 +285,8 @@
   renderAbilityAction = function () {
     const button = $('abilityActionBtn'), roomBattle = S.gameMode === 'multi' && S.mode === 'roomBattle', owner = ownerForMode(), sandbox = S.mode === 'sandbox';
     if (!button) return;
+    const staleTelekinesisCancel = $('telekinesisCancelBtn');
+    if (staleTelekinesisCancel && !(S.abilityMode?.type === 'telekinesis-destination' && S.abilityMode.pullOption)) staleTelekinesisCancel.style.display = 'none';
     if (sandbox && S._riftIdolExtraAction) {
       button.style.display = 'inline-block'; button.textContent = '아이돌 추가 행동 건너뛰기';
       button.onclick = () => { const side = S.side; S._riftIdolExtraAction = false; S._riftIdolQueue = []; S.selected = null; S.legal = []; S.side = side === 'w' ? 'b' : 'w'; const won = riftEndTurn(S.board, side); writeBack(S.board); if (won) riftDeclareTraitWin(side, '진정한 왕이 15턴을 생존했습니다.'); render(); };
@@ -295,6 +301,17 @@
       return;
     }
     if (!['battle', 'roomBattle', 'sandbox'].includes(S.mode) || S.mode !== 'sandbox' && S.side !== owner || sandbox && S.traitSandboxPlaying && S.side !== owner || !S.selected || typeof S.selected !== 'object') { if (sandbox) previousRenderAbilityAction(); else button.style.display = 'none'; return; }
+    const telekinesisCancel = $('telekinesisCancelBtn');
+    if (S.abilityMode?.type === 'telekinesis-destination' && S.abilityMode.pullOption) {
+      button.style.display = 'inline-block'; button.textContent = '염동력 당기기'; button.onclick = finishTelekinesisPull;
+      if (telekinesisCancel) { telekinesisCancel.style.display = 'inline-block'; telekinesisCancel.onclick = cancelAbility; }
+      else {
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.id = 'telekinesisCancelBtn'; cancel.className = button.className; cancel.textContent = '취소'; cancel.onclick = cancelAbility;
+        cancel.style.marginLeft = '6px'; button.insertAdjacentElement('afterend', cancel);
+      }
+      return;
+    }
+    if (telekinesisCancel) telekinesisCancel.style.display = 'none';
     if (S.abilityMode?.type?.startsWith('telekinesis')) { button.style.display = 'inline-block'; button.textContent = '염동력 취소'; button.onclick = cancelAbility; return; }
     const piece = S.board?.[S.selected.y]?.[S.selected.x];
     if (piece?.kind === 'q' && piece.ability === 'abduct') { button.style.display = 'inline-block'; button.textContent = '염동력'; button.onclick = beginAbility; return; }
@@ -465,5 +482,135 @@
   for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'idol') option[2] = '퀸처럼 움직이지만 기물을 잡을 수 없습니다. 콘서트 영역에 있는 기물을 움직이면, 그 기물은 다시 움직이지 못하고 영역 안의 다른 기물 하나를 추가로 움직일 수 있습니다. 추가 행동으로 영역 밖 기물은 움직일 수 없습니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'paladin') option[2] = '상하좌우 한 칸 성역에 갇힌 적은 기물을 잡아야 나갈 수 있습니다. 성기사는 성역의 적을 타격하거나 잡을 수 있고, 성기사는 대각선으로만 잡힙니다.';
   for (const option of ABILITY_OPTIONS.r || []) if (option[0] === 'fortify') option[2] = '룩이 1행 또는 8행에 있으면 같은 열의 첫 적을, a열 또는 h열에 있으면 같은 행의 첫 적을 제자리에서 공격합니다.';
+
+  // Star level no longer grants extra hit points. Keep old saved payloads
+  // compatible, but normalize every live and carried unit to one capture.
+  function normalizePieceHitCount(piece) {
+    if (!piece) return;
+    piece.hp = 1; piece.maxHp = 1;
+    if (piece.rider) normalizePieceHitCount(piece.rider);
+  }
+  function normalizeBoardHitCounts(board) {
+    if (!Array.isArray(board)) return board;
+    for (const row of board) for (const piece of row || []) normalizePieceHitCount(piece);
+    return board;
+  }
+  function normalizeStateHitCounts() {
+    for (const piece of (S.white || []).concat(S.black || [])) normalizePieceHitCount(piece);
+    for (const id of S.pendingAbilityUnits || []) normalizePieceHitCount(S.white?.find(piece => piece.id === id));
+    normalizeBoardHitCounts(S.board);
+  }
+  function survivorGold(board, color) {
+    const count = (board || []).flat().reduce((sum, piece) => {
+      if (!piece || piece.color !== color || piece.star !== 2 || piece.kind === 'decoy' || piece.ephemeral) return sum;
+      return sum + 1 + (piece.rider?.star === 2 ? 1 : 0);
+    }, 0);
+    return Math.min(3, count);
+  }
+
+  const riftUnitBeforeSingleHit = unit;
+  unit = function (...args) {
+    const piece = riftUnitBeforeSingleHit(...args);
+    normalizePieceHitCount(piece);
+    return piece;
+  };
+
+  const riftApplyMoveBeforeSingleHit = applyMove;
+  applyMove = function (board, move) {
+    normalizeBoardHitCounts(board);
+    const next = riftApplyMoveBeforeSingleHit(board, move);
+    return normalizeBoardHitCounts(next);
+  };
+
+  const riftApplyLiveMoveBeforeSingleHit = applyLiveMove;
+  applyLiveMove = function (move, ...args) {
+    normalizeStateHitCounts();
+    const result = riftApplyLiveMoveBeforeSingleHit(move, ...args);
+    normalizeStateHitCounts();
+    return result;
+  };
+
+  const riftInCheckBeforeSingleHit = inCheck;
+  inCheck = function (board, color) {
+    normalizeBoardHitCounts(board);
+    const king = findKing(board, color);
+    if (king?.p?.ability === 'zombie') {
+      const kingOnlyThreats = cloneBoard(board), enemy = color === 'w' ? 'b' : 'w';
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const piece = kingOnlyThreats[y][x];
+        if (piece?.color === enemy && !(piece.kind === 'k' && piece.isRoyal)) kingOnlyThreats[y][x] = null;
+      }
+      return riftInCheckBeforeSingleHit(kingOnlyThreats, color);
+    }
+    return riftInCheckBeforeSingleHit(board, color);
+  };
+
+  const riftLegalMovesBeforeZombieKing = legalMoves;
+  legalMoves = function (board, color, unitId) {
+    normalizeBoardHitCounts(board);
+    return riftLegalMovesBeforeZombieKing(board, color, unitId).filter(move => {
+      const attacker = board[move.fy]?.[move.fx], target = board[move.ty]?.[move.tx];
+      return !(target?.kind === 'k' && target.ability === 'zombie' && !(attacker?.kind === 'k' && attacker.isRoyal));
+    });
+  };
+
+  const riftStaticEvalBeforeSingleHit = staticEval;
+  staticEval = function (board) {
+    normalizeBoardHitCounts(board);
+    return riftStaticEvalBeforeSingleHit(board);
+  };
+
+  const riftStrikeBeforeSingleHit = riftStrike;
+  riftStrike = function (board, x, y, color) {
+    normalizeBoardHitCounts(board);
+    return riftStrikeBeforeSingleHit(board, x, y, color);
+  };
+
+  const riftRenderBeforeSingleHit = render;
+  render = function (...args) {
+    normalizeStateHitCounts();
+    const result = riftRenderBeforeSingleHit(...args);
+    document.querySelectorAll('.hp').forEach(node => node.remove());
+    const report = $('unitReport');
+    if (report) report.innerHTML = report.innerHTML.replace(/·\s*목숨[^<·]*/g, '');
+    document.querySelectorAll('.unit-chip[title]').forEach(node => { node.title = node.title.replace(/\s*·\s*\d+\/\d+\s*목숨/g, ''); });
+    return result;
+  };
+
+  for (const option of ABILITY_OPTIONS.k || []) if (option[0] === 'zombie') option[2] = '좀비 킹은 상대 킹만 잡을 수 있습니다.';
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'goddess') option[2] = '처음에는 최대 3칸 이동합니다. 10번의 자기 차례를 살아남으면 누구에게도 잡히지 않습니다.';
+
+  const riftSettleBotBeforeSurvivorGold = settleBotRound;
+  settleBotRound = function (outcome) {
+    const result = riftSettleBotBeforeSurvivorGold(outcome);
+    const bonus = Math.min(3, S._riftRoundSurvivors?.b || 0);
+    if (bonus) {
+      S.botGold += bonus;
+      S.botSettlement.survivorBonus = bonus;
+      S.botSettlement.total += bonus;
+    }
+    return result;
+  };
+
+  const riftEndRoundBeforeSurvivorGold = endRound;
+  endRound = function (...args) {
+    const wasSingleBattle = S.gameMode === 'single' && S.mode === 'battle';
+    if (wasSingleBattle) S._riftRoundSurvivors = { w: survivorGold(S.board, 'w'), b: survivorGold(S.board, 'b') };
+    const result = riftEndRoundBeforeSurvivorGold(...args);
+    if (wasSingleBattle && S.mode === 'prep') {
+      const bonus = Math.min(3, S._riftRoundSurvivors?.w || 0);
+      if (bonus) {
+        S.gold += bonus;
+        S.settlement.survivorBonus = bonus;
+        S.settlement.total += bonus;
+        S.statusText = '정비 골드 +' + S.settlement.total + 'G · 2성 생존 보너스 +' + bonus + 'G';
+      }
+    }
+    S._riftRoundSurvivors = null;
+    if (wasSingleBattle && S.mode === 'prep') render();
+    return result;
+  };
+
+  for (const option of ABILITY_OPTIONS.q || []) if (option[0] === 'abduct') option[2] = '퀸 행마법에 해당되는 적 기물을 고른 뒤, 당기기는 자동으로 퀸 바로 앞 칸에 놓입니다. 밀치기는 선택한 방향으로 보드 끝이나 막힌 칸까지 밀어냅니다.';
 })();
 
