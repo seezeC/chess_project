@@ -3,11 +3,14 @@
   const CAPTURE_GOLD = 1;
   const LOST_PIECE_GOLD = 2;
 
-  function removedEnemyPieces(beforePieces, actorColor, afterBoard) {
-    const afterIds = new Set((afterBoard || []).flat().filter(Boolean).map(piece => piece.id));
+  function boardPieces(board) {
+    return (board || []).flat().filter(Boolean).flatMap(piece => piece.rider ? [piece, piece.rider] : [piece]);
+  }
+
+  function removedPieces(beforePieces, afterBoard) {
+    const afterIds = new Set(boardPieces(afterBoard).map(piece => piece.id));
     return beforePieces.filter(piece =>
       piece &&
-      piece.color !== actorColor &&
       piece.kind !== 'decoy' &&
       !piece.ephemeral &&
       !afterIds.has(piece.id)
@@ -19,21 +22,19 @@
     if (S.gameMode !== 'single' || S.mode !== 'battle') {
       return applyLiveMoveBeforeCaptureIncome(move, ...args);
     }
-    const moving = S.board?.[move?.fy]?.[move?.fx];
-    const actorColor = moving?.color;
-    const beforePieces = (S.board || []).flat().filter(Boolean).map(piece => ({
+    const beforePieces = boardPieces(S.board).map(piece => ({
       id: piece.id,
       color: piece.color,
       kind: piece.kind,
       ephemeral: !!piece.ephemeral
     }));
     const result = applyLiveMoveBeforeCaptureIncome(move, ...args);
-    awardSingleCaptureIncome(beforePieces, actorColor);
+    awardSingleCaptureIncome(beforePieces);
     return result;
   };
 
-  function awardSingleCaptureIncome(beforePieces, actorColor) {
-    const victims = removedEnemyPieces(beforePieces, actorColor, S.board);
+  function awardSingleCaptureIncome(beforePieces) {
+    const victims = removedPieces(beforePieces, S.board);
     if (!victims.length) return;
     const playerColor = S.playerColor || 'w';
     let playerGold = 0, botGold = 0, captureGold = 0, compensationGold = 0;
@@ -59,15 +60,14 @@
     if (S.gameMode !== 'single' || S.mode !== 'battle') {
       return handleAbilitySquareBeforeCaptureIncome(x, y, ...args);
     }
-    const actorColor = S.side;
-    const beforePieces = (S.board || []).flat().filter(Boolean).map(piece => ({
+    const beforePieces = boardPieces(S.board).map(piece => ({
       id: piece.id,
       color: piece.color,
       kind: piece.kind,
       ephemeral: !!piece.ephemeral
     }));
     const result = handleAbilitySquareBeforeCaptureIncome(x, y, ...args);
-    awardSingleCaptureIncome(beforePieces, actorColor);
+    awardSingleCaptureIncome(beforePieces);
     return result;
   };
 
