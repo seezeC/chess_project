@@ -75,13 +75,7 @@
 
   const previousClickSquare = clickSquare;
   clickSquare = function (x, y, ...args) {
-    const placement = S.mode === 'sandbox' && S.traitPlacement && !S.board?.[y]?.[x] ? S.traitPlacement : null;
-    if (placement) {
-      const color = placement.color || 'w', kind = placement.kind;
-      const temporary = { color, kind };
-      const limit = limitFor(temporary), count = fieldCount(S.board, color, kind);
-      if (count >= limit) { denyPlacement(kind, limit); return; }
-    }
+    // Trait Free Test is an unrestricted editor; normal match/prep caps remain enforced elsewhere.
     return previousClickSquare(x, y, ...args);
   };
 
@@ -269,36 +263,56 @@
     return previousRender(...args);
   };
 
-  /* Drag a board piece in the Trait Free Test sandbox. The normal click path
-     still owns move validation, promotions, abilities, and turn changes. */
+  /* Pointer-based board dragging for both the sandbox editor and its chess test game. */
   let sandboxDrag = null, suppressSandboxClick = false;
   const boardElement = document.getElementById('board');
   if (boardElement) {
+    const cellAt = (x, y) => boardElement.querySelector('[aria-label="' + coord(x, y) + '"]');
+    const emptySquares = (piece, from) => S.board.flatMap((row, y) => row.map((target, x) =>
+      !target && (x !== from.x || y !== from.y) ? { fx: from.x, fy: from.y, tx: x, ty: y, sandboxRelocate: true } : null
+    ).filter(Boolean));
+    const paintDragMoves = moves => {
+      for (const move of moves) {
+        const cell = cellAt(move.tx, move.ty);
+        if (cell) cell.classList.add('legal');
+      }
+    };
     boardElement.addEventListener('pointerdown', event => {
-      if (S.mode !== 'sandbox' || S.abilityMode) return;
+      if (S.mode !== 'sandbox' || S.abilityMode || event.button !== 0) return;
       const cell = event.target.closest('.sq');
       if (!cell) return;
-      const from = squareIndex(cell.getAttribute('aria-label')), piece = S.board?.[from.y]?.[from.x];
+      const from = squareIndex(cell.getAttribute('aria-label'));
+      const piece = from && S.board?.[from.y]?.[from.x];
       if (!piece || S.traitTool === 'erase' || S.traitSandboxPlaying && piece.color !== S.side) return;
-      // A board piece takes priority over the active placement preset. Dragging
-      // it switches the tool to move mode, matching the sandbox's occupied-square click behavior.
       if (S.traitPlacement) { S.traitPlacement = null; S.traitTool = 'move'; }
-      sandboxDrag = { pointerId: event.pointerId, from, pieceId: piece.id, startX: event.clientX, startY: event.clientY, moved: false, ghost: null };
+      const moves = S.traitSandboxPlaying
+        ? legalMoves(S.board, piece.color, piece.id).filter(move => move.fx === from.x && move.fy === from.y)
+        : emptySquares(piece, from);
+      sandboxDrag = { pointerId: event.pointerId, from, pieceId: piece.id, startX: event.clientX, startY: event.clientY, moved: false, ghost: null, moves };
+      try { boardElement.setPointerCapture(event.pointerId); } catch {}
     }, true);
     document.addEventListener('pointermove', event => {
       const drag = sandboxDrag;
       if (!drag || event.pointerId !== drag.pointerId) return;
       if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 7) {
-        const source = boardElement.querySelector(`[aria-label="${coord(drag.from.x, drag.from.y)}"]`);
+        const source = cellAt(drag.from.x, drag.from.y);
+        const piece = S.board?.[drag.from.y]?.[drag.from.x];
         const art = source?.querySelector('.piece')?.cloneNode(true);
-        if (!art) { sandboxDrag = null; return; }
+        if (!piece || piece.id !== drag.pieceId || !art) { sandboxDrag = null; return; }
         drag.moved = true;
-        const piece = S.board[drag.from.y][drag.from.x];
-        S.selected = piece; S.legal = legalMoves(S.board, piece.color, piece.id).filter(move => move.fx === drag.from.x && move.fy === drag.from.y);
-        art.classList.add('rift-sandbox-drag-ghost'); art.setAttribute('aria-hidden', 'true'); document.body.append(art); drag.ghost = art;
-        source?.classList.add('drag-origin'); render();
+        S.selected = piece; S.legal = drag.moves;
+        source.classList.add('drag-origin', 'selected');
+        paintDragMoves(drag.moves);
+        art.classList.add('rift-sandbox-drag-ghost');
+        art.setAttribute('aria-hidden', 'true');
+        document.body.append(art);
+        drag.ghost = art;
       }
-      if (drag.moved && drag.ghost) { drag.ghost.style.left = `${event.clientX}px`; drag.ghost.style.top = `${event.clientY}px`; }
+      if (drag.moved && drag.ghost) {
+        event.preventDefault();
+        drag.ghost.style.left = event.clientX + 'px';
+        drag.ghost.style.top = event.clientY + 'px';
+      }
     }, true);
     document.addEventListener('pointerup', event => {
       const drag = sandboxDrag;
@@ -306,12 +320,30 @@
       sandboxDrag = null;
       if (!drag.moved) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      drag.ghost?.remove(); suppressSandboxClick = true; window.setTimeout(() => { suppressSandboxClick = false; }, 180);
+      drag.ghost?.remove();
+      suppressSandboxClick = true;
+      window.setTimeout(() => { suppressSandboxClick = false; }, 220);
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('#board .sq');
       const to = target ? squareIndex(target.getAttribute('aria-label')) : null;
-      const move = to && S.legal.find(candidate => candidate.fx === drag.from.x && candidate.fy === drag.from.y && candidate.tx === to.x && candidate.ty === to.y);
-      if (move) clickSquare(to.x, to.y);
-      else { S.selected = S.board[drag.from.y]?.[drag.from.x] || null; S.legal = S.selected ? legalMoves(S.board, S.selected.color, S.selected.id).filter(candidate => candidate.fx === drag.from.x && candidate.fy === drag.from.y) : []; render(); }
+      const move = to && drag.moves.find(candidate => candidate.tx === to.x && candidate.ty === to.y);
+      if (move?.sandboxRelocate) {
+        const piece = S.board[drag.from.y]?.[drag.from.x];
+        if (piece?.id === drag.pieceId && !S.board[to.y]?.[to.x]) {
+          S.board[drag.from.y][drag.from.x] = null;
+          S.board[to.y][to.x] = piece;
+          piece.x = to.x; piece.y = to.y; piece.home = { x: to.x, y: to.y };
+          writeBack(S.board); S.selected = null; S.legal = [];
+        }
+        render();
+      } else if (move) {
+        S.selected = S.board[drag.from.y]?.[drag.from.x] || null;
+        S.legal = drag.moves;
+        clickSquare(to.x, to.y);
+      } else {
+        S.selected = S.board[drag.from.y]?.[drag.from.x] || null;
+        S.legal = drag.moves;
+        render();
+      }
     }, true);
     document.addEventListener('pointercancel', event => {
       if (!sandboxDrag || event.pointerId !== sandboxDrag.pointerId) return;
@@ -324,6 +356,6 @@
   }
 
   const style = document.createElement('style');
-  style.textContent = `.rift-review-modal{max-width:620px}.rift-review-rounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0}.rift-review-rounds .active{background:var(--lime);border-color:var(--lime);color:#1b251b}.rift-review-position{min-height:78px;border:1px solid #3c493f;border-radius:8px;background:#151b18;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:7px}.rift-review-position strong{font-size:16px}.rift-review-position span,.rift-review-controls span{font:12px 'DM Mono',monospace;color:var(--muted)}.rift-review-controls{display:flex;align-items:center;justify-content:center;gap:18px;margin:14px 0 5px}.rift-review-arrow{width:44px;height:40px;padding:7px;display:grid;place-items:center}.rift-review-arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.rift-sandbox-drag-ghost{position:fixed;z-index:1000;width:clamp(34px,9vw,62px);height:clamp(34px,9vw,62px);pointer-events:none;transform:translate(-50%,-50%);display:grid;place-items:center;filter:drop-shadow(0 4px 5px #0009)}.rift-sandbox-drag-ghost img{width:100%;height:100%;object-fit:contain}@media(max-width:760px){.rift-review-modal{padding:18px}.rift-review-rounds{gap:4px}.rift-review-rounds .btn{padding:7px 3px;font-size:11px}}`;
+  style.textContent = `.rift-review-modal{max-width:620px}.rift-review-rounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0}.rift-review-rounds .active{background:var(--lime);border-color:var(--lime);color:#1b251b}.rift-review-position{min-height:78px;border:1px solid #3c493f;border-radius:8px;background:#151b18;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:7px}.rift-review-position strong{font-size:16px}.rift-review-position span,.rift-review-controls span{font:12px 'DM Mono',monospace;color:var(--muted)}.rift-review-controls{display:flex;align-items:center;justify-content:center;gap:18px;margin:14px 0 5px}.rift-review-arrow{width:44px;height:40px;padding:7px;display:grid;place-items:center}.rift-review-arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.rift-sandbox-drag-ghost{position:fixed;z-index:1000;width:clamp(34px,9vw,62px);height:clamp(34px,9vw,62px);pointer-events:none;transform:translate(-50%,-50%);display:grid;place-items:center;filter:drop-shadow(0 4px 5px #0009)}.rift-sandbox-drag-ghost img{width:100%;height:100%;object-fit:contain}.trait-lab #board .sq{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}.trait-lab #board .sq:active{cursor:grabbing}@media(max-width:760px){.rift-review-modal{padding:18px}.rift-review-rounds{gap:4px}.rift-review-rounds .btn{padding:7px 3px;font-size:11px}}`;
   document.head.append(style);
 })();
