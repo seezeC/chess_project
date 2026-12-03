@@ -116,6 +116,7 @@ function initialBoard() {
 }
 
 function cloneBoard(board) { return board.map(row => row.map(piece => piece ? { ...piece, rider: piece.rider ? { ...piece.rider, home: piece.rider.home ? { ...piece.rider.home } : undefined, origin: piece.rider.origin ? { ...piece.rider.origin } : undefined } : undefined } : null)); }
+function roomBoardPieces(board) { return (board || []).flat().filter(Boolean).flatMap(piece => piece.rider ? [piece, piece.rider] : [piece]); }
 function inside(x, y) { return x >= 0 && x < 8 && y >= 0 && y < 8; }
 function opposite(color) { return color === 'w' ? 'b' : 'w'; }
 
@@ -705,7 +706,7 @@ function handleMove(peer, room, rawMove) {
   const captured = move.ep ? game.board[fy][tx] : game.board[ty][tx]; if(captured?.isRoyal&&captured.ability==='democracy'){room.democracyActive ||= {w:false,b:false};room.democracyActive[captured.color]=true;game.democracyActive ||= {w:false,b:false};game.democracyActive[captured.color]=true;}
   const empressIdsBefore=new Set(game.board.flat().filter(piece=>piece?.kind==='q'&&piece.ability==='empress').map(piece=>piece.id));
   const actualCapture = !!captured && captured.color!==peer.side && !captured.isRoyal;
-  const captureCandidatesBefore = game.board.flat().filter(piece => piece && piece.color !== peer.side && piece.kind !== 'decoy' && !piece.ephemeral).map(piece => ({ id: piece.id, color: piece.color }));
+  const captureCandidatesBefore = roomBoardPieces(game.board).filter(piece => piece.kind !== 'decoy' && !piece.ephemeral).map(piece => ({ id: piece.id, color: piece.color }));
   const wasExtra = !!pendingExtra,moverId = movingPiece.id;
   const result = applyChessMove(game, move);
   game.board = result.board;game.ep = result.ep;game.halfmoveClock = result.pawnMove || result.capture ? 0 : game.halfmoveClock + 1;game.turnStartedAt = now;room.lastActivity = Date.now();
@@ -732,13 +733,14 @@ function handleMove(peer, room, rawMove) {
   if (!extra) { const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1); }
   let traitWinner=null;
   if(!extra)traitWinner=roomEndSideTurn(game,peer.side);
-  const remainingPieceIds = new Set(game.board.flat().filter(Boolean).map(piece => piece.id));
+  const remainingPieceIds = new Set(roomBoardPieces(game.board).map(piece => piece.id));
   const captureRewards = { w: 0, b: 0 }, captureCounts = { w: 0, b: 0 }, lostCounts = { w: 0, b: 0 };
   for (const victim of captureCandidatesBefore) {
     if (remainingPieceIds.has(victim.id)) continue;
-    captureRewards[peer.side] += 1;
+    const capturingSide = opposite(victim.color);
+    captureRewards[capturingSide] += 1;
     captureRewards[victim.color] += 2;
-    captureCounts[peer.side] += 1;
+    captureCounts[capturingSide] += 1;
     lostCounts[victim.color] += 1;
   }
   const movePayload = { fx, fy, tx, ty, ...(promotes ? { promotion: rawMove.promotion } : {}) };
@@ -823,7 +825,7 @@ function handleRoomAbility(peer, room, message) {
   const board = cloneBoard(game.board), unit = board[y][x], empressIdsBefore=new Set(board.flat().filter(piece=>piece?.kind==='q'&&piece.ability==='empress').map(piece=>piece.id));
   let decoyId = null;
   if (!unit || unit.color !== peer.side) return sendError(peer, '내 기물을 선택해 주세요.');
-  const captureCandidatesBefore = board.flat().filter(piece => piece && piece.color !== peer.side && piece.kind !== 'decoy' && !piece.ephemeral).map(piece => ({ id: piece.id, color: piece.color }));
+  const captureCandidatesBefore = roomBoardPieces(board).filter(piece => piece.kind !== 'decoy' && !piece.ephemeral).map(piece => ({ id: piece.id, color: piece.color }));
   if (action === 'summon') {
     if (unit.kind !== 'k' || unit.ability !== 'schrodinger' || inCheck(board, peer.side)) return sendError(peer, '지금은 분신을 소환할 수 없습니다.');
     if (![targetX, targetY].every(Number.isInteger) || !inside(targetX, targetY) || Math.max(Math.abs(targetX - x), Math.abs(targetY - y)) !== 1) return sendError(peer, '분신은 킹 주변 한 칸에만 소환할 수 있습니다.');
@@ -867,13 +869,14 @@ function handleRoomAbility(peer, room, message) {
   game.side = opposite(peer.side); if(inCheck(game.board,game.side)&&legalMoves(game,game.side).length===0){game.side=peer.side;game.turnStartedAt=now;} game.stageMoves = (game.stageMoves || 0) + (peer.side === 'b' ? 1 : 0);
   for(const piece of game.board.flat())if(piece?.fusionProtected&&piece.color!==peer.side){piece.fusionProtected=false;delete piece.fusionProtectionOwner;}
   const key = positionKey(game);game.repetitions.set(key, (game.repetitions.get(key) || 0) + 1);
-  const remainingAbilityIds = new Set(game.board.flat().filter(Boolean).map(piece => piece.id));
+  const remainingAbilityIds = new Set(roomBoardPieces(game.board).map(piece => piece.id));
   const abilityCaptureRewards = { w: 0, b: 0 }, abilityCaptureCounts = { w: 0, b: 0 }, abilityLostCounts = { w: 0, b: 0 };
   for (const victim of captureCandidatesBefore) {
     if (remainingAbilityIds.has(victim.id)) continue;
-    abilityCaptureRewards[peer.side] += 1;
+    const capturingSide = opposite(victim.color);
+    abilityCaptureRewards[capturingSide] += 1;
     abilityCaptureRewards[victim.color] += 2;
-    abilityCaptureCounts[peer.side] += 1;
+    abilityCaptureCounts[capturingSide] += 1;
     abilityLostCounts[victim.color] += 1;
   }
   sendRoom(room, { type: 'ability', side: peer.side, action, x, y, targetX, targetY, toX, toY, decoyId, nextSide: game.side, clocks: { ...game.clocks } });
